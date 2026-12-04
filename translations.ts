@@ -4,6 +4,7 @@ export const translations = {
     nav: {
       home: "Home",
       about: "About",
+      piPhone: "Pi Phone",
       gallery: "Gallery",
       contact: "Contact"
     },
@@ -82,6 +83,7 @@ export const translations = {
     nav: {
       home: "হোম",
       about: "সম্পর্কে",
+      piPhone: "পাই ফোন",
       gallery: "গ্যালারি",
       contact: "যোগাযোগ"
     },

@@ -1,0 +1,115 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL PRIMITIVE HELPERS ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() &&
+        request.auth.token.email_verified == true && (
+          request.auth.token.email == 'mdrobiulislamy75@gmail.com' ||
+          exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        );
+    }
+
+    // --- SITE CONTENT VALIDATION BLUEPRINT ---
+    function isValidSiteContent(data) {
+      return data.keys().hasAll(['translations', 'constants', 'updatedBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['translations', 'constants', 'updatedBy', 'createdAt', 'updatedAt']) &&
+        data.updatedBy is string &&
+        isValidId(data.updatedBy) &&
+        data.updatedBy == request.auth.uid &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.translations is map &&
+        data.translations.keys().hasAll(['en', 'bn']) &&
+        data.translations.keys().hasOnly(['en', 'bn']) &&
+        data.translations.en is map &&
+        data.translations.bn is map &&
+        data.constants is map &&
+        data.constants.keys().hasAll(['IMAGES', 'THEME_COLORS', 'ROBIUL_DATA', 'SOCIAL_CONNECTS', 'CONTACTS', 'PI_PHONE']) &&
+        data.constants.keys().hasOnly(['IMAGES', 'THEME_COLORS', 'ROBIUL_DATA', 'SOCIAL_CONNECTS', 'CONTACTS', 'PI_PHONE', 'SETTINGS']) &&
+        data.constants.IMAGES is map &&
+        data.constants.IMAGES.profile is string &&
+        data.constants.IMAGES.profile.size() <= 400000 &&
+        data.constants.IMAGES.audio is string &&
+        data.constants.IMAGES.audio.size() <= 2048 &&
+        data.constants.IMAGES.gallery is list &&
+        data.constants.IMAGES.gallery.size() <= 24 &&
+        (data.constants.IMAGES.gallery.size() == 0 || data.constants.IMAGES.gallery[0] is string) &&
+        data.constants.THEME_COLORS is list &&
+        data.constants.THEME_COLORS.size() <= 20 &&
+        (data.constants.THEME_COLORS.size() == 0 || data.constants.THEME_COLORS[0] is map) &&
+        data.constants.ROBIUL_DATA is map &&
+        data.constants.ROBIUL_DATA.name is string &&
+        data.constants.ROBIUL_DATA.name.size() <= 200 &&
+        data.constants.SOCIAL_CONNECTS is list &&
+        data.constants.SOCIAL_CONNECTS.size() <= 20 &&
+        (data.constants.SOCIAL_CONNECTS.size() == 0 || data.constants.SOCIAL_CONNECTS[0] is map) &&
+        data.constants.CONTACTS is list &&
+        data.constants.CONTACTS.size() <= 20 &&
+        (data.constants.CONTACTS.size() == 0 || data.constants.CONTACTS[0] is map) &&
+        data.constants.PI_PHONE is map &&
+        data.constants.PI_PHONE.features is list &&
+        data.constants.PI_PHONE.features.size() <= 20 &&
+        (data.constants.PI_PHONE.features.size() == 0 || data.constants.PI_PHONE.features[0] is map);
+    }
+
+    // --- COLLECTION RULES ---
+
+    // Connection check document (startup probe only)
+    match /test/{docId} {
+      allow get: if isValidId(docId);
+      allow list, create, update, delete: if false;
+    }
+
+    // Publicly readable live portfolio configuration; strictly admin-writable
+    match /site_content/{docId} {
+      allow get: if isValidId(docId) && docId == 'main';
+      allow list: if isAdmin();
+
+      allow create: if isAdmin() &&
+        isValidId(docId) &&
+        docId == 'main' &&
+        isValidSiteContent(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isAdmin() &&
+        isValidId(docId) &&
+        docId == 'main' &&
+        isValidSiteContent(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['translations', 'constants', 'updatedBy', 'updatedAt']) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+
+      allow delete: if false;
+    }
+
+    // Admin registry (read-only self or admin check; no client-side escalation)
+    match /admins/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list, create, update, delete: if false;
+    }
+  }
+}

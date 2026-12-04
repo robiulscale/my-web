@@ -1,0 +1,1450 @@
+import React, { useState, useEffect, useRef } from 'react';
+import {
+  Terminal as TerminalIcon,
+  X as CloseIcon,
+  Download,
+  Image as ImageIcon,
+  Check,
+  RefreshCw,
+  LogIn,
+  LogOut,
+  Plus,
+  Trash2,
+} from 'lucide-react';
+import {
+  auth,
+  db,
+  googleProvider,
+  ADMIN_EMAIL,
+  SITE_CONTENT_COLLECTION,
+  SITE_CONTENT_DOC_ID,
+  OperationType,
+  handleFirestoreError,
+  doc,
+  getDoc,
+  setDoc,
+  serverTimestamp,
+  signInWithPopup,
+  signOut,
+} from '../firebase';
+
+export const LANGUAGES = [
+  { code: 'en', label: 'English' },
+  { code: 'bn', label: 'বাংলা' },
+];
+
+// Compress uploaded image via canvas so it stays lightweight inside Firestore
+const compressImageFile = (file: File, maxWidth = 960, quality = 0.78): Promise<string> => {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Failed to read image file'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Invalid image file'));
+      img.onload = () => {
+        const scale = img.width > maxWidth ? maxWidth / img.width : 1;
+        const width = Math.round(img.width * scale);
+        const height = Math.round(img.height * scale);
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(reader.result as string);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        const compressed = canvas.toDataURL('image/jpeg', quality);
+        resolve(compressed);
+      };
+      img.src = reader.result as string;
+    };
+    reader.readAsDataURL(file);
+  });
+};
+
+// Sanitize & bound payload before writing to Firestore to match firestore.rules
+export async function saveSiteContentToFirestore(siteData: any): Promise<void> {
+  const user = auth.currentUser;
+  if (!user) {
+    throw new Error('You must be signed in as admin to save changes.');
+  }
+
+  const docPath = `${SITE_CONTENT_COLLECTION}/${SITE_CONTENT_DOC_ID}`;
+  const docRef = doc(db, SITE_CONTENT_COLLECTION, SITE_CONTENT_DOC_ID);
+
+  try {
+    const existingSnap = await getDoc(docRef);
+    const existingData = existingSnap.exists() ? existingSnap.data() : null;
+
+    const sanitizedConstants = {
+      IMAGES: {
+        profile: String(siteData?.constants?.IMAGES?.profile ?? '').slice(0, 390000),
+        audio: String(siteData?.constants?.IMAGES?.audio ?? '/audio.mp3').slice(0, 2000),
+        gallery: Array.isArray(siteData?.constants?.IMAGES?.gallery)
+          ? siteData.constants.IMAGES.gallery.slice(0, 24).map((x: any) => String(x ?? ''))
+          : [],
+      },
+      THEME_COLORS: Array.isArray(siteData?.constants?.THEME_COLORS)
+        ? siteData.constants.THEME_COLORS.slice(0, 20)
+        : [],
+      ROBIUL_DATA: {
+        ...(siteData?.constants?.ROBIUL_DATA || {}),
+        name: String(siteData?.constants?.ROBIUL_DATA?.name ?? 'Md. Robiul Islam').slice(0, 200),
+      },
+      SOCIAL_CONNECTS: Array.isArray(siteData?.constants?.SOCIAL_CONNECTS)
+        ? siteData.constants.SOCIAL_CONNECTS.slice(0, 20)
+        : [],
+      CONTACTS: Array.isArray(siteData?.constants?.CONTACTS)
+        ? siteData.constants.CONTACTS.slice(0, 20)
+        : [],
+      PI_PHONE: {
+        ...(siteData?.constants?.PI_PHONE || {}),
+        features: Array.isArray(siteData?.constants?.PI_PHONE?.features)
+          ? siteData.constants.PI_PHONE.features.slice(0, 20)
+          : [],
+      },
+      SETTINGS: siteData?.constants?.SETTINGS || {
+        greetingBubble: 'السلام عليكم',
+        whatsappUrl: 'https://wa.me/8801862278763',
+      },
+    };
+
+    const payload = {
+      translations: {
+        en: siteData?.translations?.en || {},
+        bn: siteData?.translations?.bn || {},
+      },
+      constants: sanitizedConstants,
+      updatedBy: user.uid,
+      createdAt: existingData?.createdAt ?? serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+
+    await setDoc(docRef, payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, docPath);
+  }
+}
+
+export const AdminLogin: React.FC<{
+  onLogin: () => void;
+  onClose: () => void;
+  isDarkMode: boolean;
+}> = ({ onLogin, onClose, isDarkMode }) => {
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  const handleGoogleLogin = async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const result = await signInWithPopup(auth, googleProvider);
+      const user = result.user;
+
+      let isAuthorized = user.emailVerified && user.email === ADMIN_EMAIL;
+      if (!isAuthorized) {
+        try {
+          const adminDoc = await getDoc(doc(db, 'admins', user.uid));
+          isAuthorized = adminDoc.exists();
+        } catch {
+          isAuthorized = false;
+        }
+      }
+
+      if (!isAuthorized) {
+        await signOut(auth);
+        setError(`Access denied for ${user.email || 'this account'}. Please sign in with ${ADMIN_EMAIL}.`);
+        return;
+      }
+
+      onLogin();
+    } catch (err: any) {
+      if (err?.code === 'auth/popup-closed-by-user') {
+        setError('Sign-in popup was closed.');
+      } else {
+        setError(err?.message || 'Google Sign-In failed');
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div
+      className={`fixed inset-0 z-[300] ${
+        isDarkMode ? 'bg-black/90' : 'bg-slate-900/80'
+      } backdrop-blur-md flex items-center justify-center p-4`}
+    >
+      <div
+        className={`${
+          isDarkMode ? 'bg-[#1a1d21] border-white/10' : 'bg-white border-slate-200'
+        } border rounded-2xl p-8 w-full max-w-md shadow-2xl relative`}
+      >
+        <button
+          onClick={onClose}
+          className={`${
+            isDarkMode ? 'text-white/40 hover:text-white' : 'text-slate-400 hover:text-slate-900'
+          } absolute top-4 right-4 transition-colors cursor-pointer`}
+          aria-label="Close"
+        >
+          <CloseIcon size={20} />
+        </button>
+
+        <h2
+          className={`text-2xl font-bold mb-2 flex items-center gap-2 ${
+            isDarkMode ? 'text-white' : 'text-slate-900'
+          }`}
+        >
+          <TerminalIcon className="text-green-500" /> Admin Access
+        </h2>
+        <p className={`text-xs mb-6 leading-relaxed ${isDarkMode ? 'text-white/60' : 'text-slate-600'}`}>
+          Sign in with your Google account ({ADMIN_EMAIL}) to edit all website sections, Pi Phone details, images,
+          and links directly in Firebase Firestore.
+        </p>
+
+        {error && (
+          <div className="mb-4 p-3 rounded-lg bg-red-500/10 border border-red-500/30 text-red-500 text-xs font-medium">
+            {error}
+          </div>
+        )}
+
+        <button
+          type="button"
+          onClick={handleGoogleLogin}
+          disabled={loading}
+          className="w-full bg-green-600 hover:bg-green-500 text-white font-bold py-3.5 px-4 rounded-xl transition-all disabled:opacity-50 shadow-lg shadow-green-500/20 flex items-center justify-center gap-2 cursor-pointer"
+        >
+          <LogIn size={18} />
+          <span>{loading ? 'Signing in with Google...' : 'Continue with Google'}</span>
+        </button>
+      </div>
+    </div>
+  );
+};
+
+type AdminTab = 'hero' | 'quotes' | 'about' | 'piPhone' | 'gallery' | 'social' | 'theme';
+
+export const AdminDashboard: React.FC<{
+  siteData: any;
+  onSave: (data: any) => void;
+  onClose: () => void;
+  isDarkMode: boolean;
+  setIsAdminLoggedIn: (val: boolean) => void;
+  setIsAdminMode: (val: boolean) => void;
+}> = ({ siteData, onSave, onClose, isDarkMode, setIsAdminLoggedIn, setIsAdminMode }) => {
+  const [data, setData] = useState<any>(() => JSON.parse(JSON.stringify(siteData)));
+  const [activeTab, setActiveTab] = useState<AdminTab>('hero');
+  const [selectedLang, setSelectedLang] = useState<string>('en');
+  const [autoSync, setAutoSync] = useState(true);
+  const [syncStatus, setSyncStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const [syncError, setSyncError] = useState('');
+  const isInitialMount = useRef(true);
+
+  // Instant preview in parent state
+  useEffect(() => {
+    onSave(data);
+  }, [data, onSave]);
+
+  // Real-time debounced auto-save to Firebase Firestore
+  useEffect(() => {
+    if (isInitialMount.current) {
+      isInitialMount.current = false;
+      return;
+    }
+    if (!autoSync) return;
+
+    setSyncStatus('saving');
+    setSyncError('');
+    const timer = setTimeout(async () => {
+      try {
+        await saveSiteContentToFirestore(data);
+        setSyncStatus('saved');
+      } catch (err: any) {
+        setSyncStatus('error');
+        setSyncError(err?.message || 'Failed to save to Firebase');
+      }
+    }, 650);
+
+    return () => clearTimeout(timer);
+  }, [data, autoSync]);
+
+  const handleManualSave = async () => {
+    setSyncStatus('saving');
+    setSyncError('');
+    try {
+      await saveSiteContentToFirestore(data);
+      setSyncStatus('saved');
+    } catch (err: any) {
+      setSyncStatus('error');
+      setSyncError(err?.message || 'Failed to save to Firebase');
+    }
+  };
+
+  const handleLogout = async () => {
+    try {
+      await signOut(auth);
+      setIsAdminLoggedIn(false);
+      setIsAdminMode(false);
+    } catch (err) {
+      console.error('Logout error:', err);
+    }
+  };
+
+  const updateTranslation = (lang: string, section: string, field: string, value: any) => {
+    setData((prev: any) => ({
+      ...prev,
+      translations: {
+        ...prev.translations,
+        [lang]: {
+          ...prev.translations[lang],
+          [section]: {
+            ...prev.translations[lang][section],
+            [field]: value,
+          },
+        },
+      },
+    }));
+  };
+
+  const updateNestedTranslation = (
+    lang: string,
+    section: string,
+    subSection: string,
+    field: string,
+    value: any
+  ) => {
+    setData((prev: any) => ({
+      ...prev,
+      translations: {
+        ...prev.translations,
+        [lang]: {
+          ...prev.translations[lang],
+          [section]: {
+            ...prev.translations[lang][section],
+            [subSection]: {
+              ...prev.translations[lang][section][subSection],
+              [field]: value,
+            },
+          },
+        },
+      },
+    }));
+  };
+
+  const updateList = (path: string[], index: number, field: string | null, value: any) => {
+    setData((prev: any) => {
+      const next = JSON.parse(JSON.stringify(prev));
+      let cur = next;
+      for (let i = 0; i < path.length; i++) cur = cur[path[i]];
+      if (field) cur[index][field] = value;
+      else cur[index] = value;
+      return next;
+    });
+  };
+
+  const addToList = (path: string[], defaultValue: any) => {
+    setData((prev: any) => {
+      const next = JSON.parse(JSON.stringify(prev));
+      let cur = next;
+      for (let i = 0; i < path.length; i++) cur = cur[path[i]];
+      cur.push(defaultValue);
+      return next;
+    });
+  };
+
+  const removeFromList = (path: string[], index: number) => {
+    setData((prev: any) => {
+      const next = JSON.parse(JSON.stringify(prev));
+      let cur = next;
+      for (let i = 0; i < path.length; i++) cur = cur[path[i]];
+      cur.splice(index, 1);
+      return next;
+    });
+  };
+
+  const handleImageUpload = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+    path: string[],
+    index?: number,
+    field?: string
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const base64 = await compressImageFile(file);
+      if (index !== undefined) {
+        updateList(path, index, field || null, base64);
+      } else {
+        setData((prev: any) => {
+          const next = JSON.parse(JSON.stringify(prev));
+          let cur = next;
+          for (let i = 0; i < path.length - 1; i++) cur = cur[path[i]];
+          cur[path[path.length - 1]] = base64;
+          return next;
+        });
+      }
+    } catch (err: any) {
+      setSyncStatus('error');
+      setSyncError(err?.message || 'Image upload failed');
+    }
+  };
+
+  const downloadConfig = () => {
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'data.json';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  const inputClass = `w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-500/40 ${
+    isDarkMode ? 'bg-white/5 border-white/10 text-white' : 'bg-white border-slate-200 text-slate-900'
+  }`;
+  const labelClass = `block text-[10px] font-bold uppercase mb-1 ${
+    isDarkMode ? 'text-white/40' : 'text-slate-500'
+  }`;
+
+  const piPhone = data.constants?.PI_PHONE || {
+    title: 'Pi Phone',
+    subtitle: '',
+    description: '',
+    version: '1.0',
+    androidSupport: 'Android 7.0+ (API 24+)',
+    fileType: 'Signed APK',
+    releaseDate: 'December 2026',
+    sha256: '',
+    downloadUrl: '',
+    githubUrl: '',
+    image: '',
+    features: [],
+  };
+
+  const settingsData = data.constants?.SETTINGS || {
+    greetingBubble: 'السلام عليكم',
+    whatsappUrl: 'https://wa.me/8801862278763',
+  };
+
+  const languages = Object.keys(data.translations || { en: {}, bn: {} });
+
+  return (
+    <div
+      className={`fixed inset-0 z-[300] ${
+        isDarkMode ? 'bg-black/95' : 'bg-slate-50/95'
+      } backdrop-blur-xl flex flex-col transition-colors duration-300`}
+    >
+      <header
+        className={`border-b p-4 flex flex-wrap items-center justify-between gap-3 ${
+          isDarkMode ? 'bg-[#1a1d21] border-white/10' : 'bg-white border-slate-200'
+        }`}
+      >
+        <div className="flex items-center gap-4 flex-wrap">
+          <h2
+            className={`text-lg font-bold flex items-center gap-2 ${
+              isDarkMode ? 'text-white' : 'text-slate-900'
+            }`}
+          >
+            <TerminalIcon className="text-green-500" size={20} /> Firebase Live Editor
+          </h2>
+          <nav className="flex gap-1 overflow-x-auto no-scrollbar">
+            {(
+              [
+                { id: 'hero', label: 'Hero & Media' },
+                { id: 'quotes', label: 'Quotes' },
+                { id: 'about', label: 'About' },
+                { id: 'piPhone', label: 'Pi Phone' },
+                { id: 'gallery', label: 'Gallery' },
+                { id: 'social', label: 'Social & Contact' },
+                { id: 'theme', label: 'Theme & Nav' },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                onClick={() => setActiveTab(tab.id)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all whitespace-nowrap cursor-pointer ${
+                  activeTab === tab.id
+                    ? isDarkMode
+                      ? 'bg-white/10 text-white'
+                      : 'bg-slate-200 text-slate-900'
+                    : isDarkMode
+                    ? 'text-white/50 hover:text-white'
+                    : 'text-slate-500 hover:text-slate-900'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </nav>
+        </div>
+
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <label
+            className={`flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg border cursor-pointer ${
+              isDarkMode ? 'border-white/10 text-white/70' : 'border-slate-200 text-slate-700'
+            }`}
+          >
+            <input
+              type="checkbox"
+              checked={autoSync}
+              onChange={(e) => setAutoSync(e.target.checked)}
+              className="accent-green-500"
+            />
+            <span>Auto-Sync</span>
+          </label>
+
+          {syncStatus === 'saving' && (
+            <span className="text-xs text-amber-400 flex items-center gap-1">
+              <RefreshCw size={12} className="animate-spin" /> Syncing...
+            </span>
+          )}
+          {syncStatus === 'saved' && (
+            <span className="text-xs text-green-500 flex items-center gap-1">
+              <Check size={12} /> Saved to Firebase
+            </span>
+          )}
+          {syncStatus === 'error' && (
+            <span className="text-xs text-red-500 max-w-[200px] truncate" title={syncError}>
+              {syncError || 'Sync failed'}
+            </span>
+          )}
+
+          <button
+            onClick={handleManualSave}
+            className="bg-green-600 hover:bg-green-500 text-white px-4 py-1.5 rounded-lg font-bold text-xs transition-all cursor-pointer"
+          >
+            Save Now
+          </button>
+          <button
+            onClick={downloadConfig}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer ${
+              isDarkMode
+                ? 'bg-white/5 text-white/70 border-white/10 hover:text-white'
+                : 'bg-slate-100 text-slate-700 border-slate-200'
+            }`}
+          >
+            <Download size={13} /> JSON
+          </button>
+          <button
+            onClick={handleLogout}
+            className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-red-500/10 text-red-500 border border-red-500/20 cursor-pointer"
+          >
+            <LogOut size={13} /> Logout
+          </button>
+          <button
+            onClick={onClose}
+            className={`px-3 py-1.5 text-xs font-semibold cursor-pointer ${
+              isDarkMode ? 'text-white/60 hover:text-white' : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Done
+          </button>
+        </div>
+      </header>
+
+      <main className="flex-1 overflow-y-auto p-4 md:p-8">
+        <div className="max-w-5xl mx-auto space-y-8">
+          {/* Language Switcher */}
+          {(activeTab === 'hero' || activeTab === 'quotes' || activeTab === 'about' || activeTab === 'social' || activeTab === 'theme' || activeTab === 'gallery') && (
+            <div className="flex items-center gap-2">
+              <span className={`text-xs font-bold uppercase ${isDarkMode ? 'text-white/40' : 'text-slate-500'}`}>
+                Language:
+              </span>
+              {languages.map((lang) => (
+                <button
+                  key={lang}
+                  onClick={() => setSelectedLang(lang)}
+                  className={`px-3.5 py-1 rounded-full text-xs font-bold border transition-all cursor-pointer ${
+                    selectedLang === lang
+                      ? 'bg-green-600 border-green-600 text-white'
+                      : isDarkMode
+                      ? 'bg-white/5 border-white/10 text-white/60'
+                      : 'bg-white border-slate-200 text-slate-600'
+                  }`}
+                >
+                  {lang.toUpperCase()}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* HERO & MEDIA TAB */}
+          {activeTab === 'hero' && (
+            <div className="space-y-8">
+              <section className="space-y-4">
+                <h3 className="text-base font-bold text-green-500 border-b border-white/10 pb-2">
+                  Hero Content ({selectedLang.toUpperCase()})
+                </h3>
+                <div className="grid md:grid-cols-2 gap-4">
+                  <div>
+                    <label className={labelClass}>Badge Greeting</label>
+                    <input
+                      type="text"
+                      value={data.translations[selectedLang].hero.greeting}
+                      onChange={(e) => updateTranslation(selectedLang, 'hero', 'greeting', e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass}>Speech Bubble Text</label>
+                    <input
+                      type="text"
+                      value={settingsData.greetingBubble || ''}
+                      onChange={(e) =>
+                        setData((prev: any) => ({
+                          ...prev,
+                          constants: {
+                            ...prev.constants,
+                            SETTINGS: { ...settingsData, greetingBubble: e.target.value },
+                          },
+                        }))
+                      }
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass}>First Name</label>
+                    <input
+                      type="text"
+                      value={data.translations[selectedLang].hero.name}
+                      onChange={(e) => updateTranslation(selectedLang, 'hero', 'name', e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass}>Surname</label>
+                    <input
+                      type="text"
+                      value={data.translations[selectedLang].hero.surname}
+                      onChange={(e) => updateTranslation(selectedLang, 'hero', 'surname', e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass}>Primary Button Text</label>
+                    <input
+                      type="text"
+                      value={data.translations[selectedLang].hero.sayHello}
+                      onChange={(e) => updateTranslation(selectedLang, 'hero', 'sayHello', e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass}>Secondary Button Text</label>
+                    <input
+                      type="text"
+                      value={data.translations[selectedLang].hero.aboutMe}
+                      onChange={(e) => updateTranslation(selectedLang, 'hero', 'aboutMe', e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div className="md:col-span-2">
+                    <label className={labelClass}>Hero Description</label>
+                    <textarea
+                      rows={4}
+                      value={data.translations[selectedLang].hero.description}
+                      onChange={(e) => updateTranslation(selectedLang, 'hero', 'description', e.target.value)}
+                      className={`${inputClass} resize-y`}
+                    />
+                  </div>
+                </div>
+              </section>
+
+              <section className="space-y-4">
+                <h3 className="text-base font-bold text-green-500 border-b border-white/10 pb-2">
+                  Profile Photo &amp; Background Audio
+                </h3>
+                <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-center">
+                  {data.constants.IMAGES.profile && (
+                    <img
+                      src={data.constants.IMAGES.profile}
+                      alt="Profile preview"
+                      referrerPolicy="no-referrer"
+                      className="w-20 h-20 rounded-full object-cover border border-white/15 shrink-0"
+                    />
+                  )}
+                  <div className="flex-1 w-full space-y-2">
+                    <label className={labelClass}>Profile Image URL</label>
+                    <input
+                      type="text"
+                      value={data.constants.IMAGES.profile}
+                      onChange={(e) =>
+                        setData((prev: any) => ({
+                          ...prev,
+                          constants: {
+                            ...prev.constants,
+                            IMAGES: { ...prev.constants.IMAGES, profile: e.target.value },
+                          },
+                        }))
+                      }
+                      className={inputClass}
+                    />
+                    <div className="relative inline-block">
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={(e) => handleImageUpload(e, ['constants', 'IMAGES', 'profile'])}
+                        className="absolute inset-0 opacity-0 cursor-pointer"
+                      />
+                      <span className="inline-block px-3 py-1.5 rounded-lg text-xs font-semibold border border-dashed border-green-500/50 text-green-500">
+                        Upload New Profile Photo
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <label className={labelClass}>Audio URL (Quran Recitation)</label>
+                  <input
+                    type="text"
+                    value={data.constants.IMAGES.audio}
+                    onChange={(e) =>
+                      setData((prev: any) => ({
+                        ...prev,
+                        constants: {
+                          ...prev.constants,
+                          IMAGES: { ...prev.constants.IMAGES, audio: e.target.value },
+                        },
+                      }))
+                    }
+                    className={inputClass}
+                  />
+                </div>
+              </section>
+            </div>
+          )}
+
+          {/* QUOTES TAB */}
+          {activeTab === 'quotes' && (
+            <section className="space-y-4">
+              <div className="flex items-center justify-between border-b border-white/10 pb-2">
+                <h3 className="text-base font-bold text-green-500">Quotes ({selectedLang.toUpperCase()})</h3>
+                <button
+                  onClick={() =>
+                    addToList(['translations', selectedLang, 'quotes'], { text: 'New quote...', author: 'Author' })
+                  }
+                  className="inline-flex items-center gap-1 text-xs px-3 py-1.5 rounded-lg bg-green-600 text-white font-semibold cursor-pointer"
+                >
+                  <Plus size={14} /> Add Quote
+                </button>
+              </div>
+              <div className="space-y-4">
+                {data.translations[selectedLang].quotes.map((quote: any, idx: number) => (
+                  <div
+                    key={idx}
+                    className={`p-4 rounded-xl border relative ${
+                      isDarkMode ? 'bg-white/5 border-white/10' : 'bg-white border-slate-200'
+                    }`}
+                  >
+                    <button
+                      onClick={() => removeFromList(['translations', selectedLang, 'quotes'], idx)}
+                      className="absolute top-3 right-3 text-red-500 hover:text-red-400 cursor-pointer"
+                      title="Remove quote"
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                    <div className="grid gap-3 pr-8">
+                      <textarea
+                        rows={2}
+                        value={quote.text}
+                        onChange={(e) => updateList(['translations', selectedLang, 'quotes'], idx, 'text', e.target.value)}
+                        className={inputClass}
+                        placeholder="Quote text"
+                      />
+                      <input
+                        type="text"
+                        value={quote.author}
+                        onChange={(e) => updateList(['translations', selectedLang, 'quotes'], idx, 'author', e.target.value)}
+                        className={inputClass}
+                        placeholder="Author"
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {/* ABOUT TAB */}
+          {activeTab === 'about' && (
+            <section className="space-y-6">
+              <h3 className="text-base font-bold text-green-500 border-b border-white/10 pb-2">
+                About (&quot;Who Am I?&quot;) Section
+              </h3>
+              <div className="grid md:grid-cols-2 gap-4">
+                <div>
+                  <label className={labelClass}>Section Title ({selectedLang.toUpperCase()})</label>
+                  <input
+                    type="text"
+                    value={data.translations[selectedLang].about.title}
+                    onChange={(e) => updateTranslation(selectedLang, 'about', 'title', e.target.value)}
+                    className={inputClass}
+                  />
+                </div>
+                <div>
+                  <label className={labelClass}>Terminal Filename ({selectedLang.toUpperCase()})</label>
+                  <input
+                    type="text"
+                    value={data.translations[selectedLang].about.terminalHeader}
+                    onChange={(e) => updateTranslation(selectedLang, 'about', 'terminalHeader', e.target.value)}
+                    className={inputClass}
+                  />
+                </div>
+                <div>
+                  <label className={labelClass}>Full Name</label>
+                  <input
+                    type="text"
+                    value={data.constants.ROBIUL_DATA.name || ''}
+                    onChange={(e) =>
+                      setData((prev: any) => ({
+                        ...prev,
+                        constants: {
+                          ...prev.constants,
+                          ROBIUL_DATA: { ...prev.constants.ROBIUL_DATA, name: e.target.value },
+                        },
+                      }))
+                    }
+                    className={inputClass}
+                  />
+                </div>
+                <div>
+                  <label className={labelClass}>Role / Title</label>
+                  <input
+                    type="text"
+                    value={data.constants.ROBIUL_DATA.title || ''}
+                    onChange={(e) =>
+                      setData((prev: any) => ({
+                        ...prev,
+                        constants: {
+                          ...prev.constants,
+                          ROBIUL_DATA: { ...prev.constants.ROBIUL_DATA, title: e.target.value },
+                        },
+                      }))
+                    }
+                    className={inputClass}
+                  />
+                </div>
+                <div className="md:col-span-2">
+                  <label className={labelClass}>Education</label>
+                  <input
+                    type="text"
+                    value={data.constants.ROBIUL_DATA.education || ''}
+                    onChange={(e) =>
+                      setData((prev: any) => ({
+                        ...prev,
+                        constants: {
+                          ...prev.constants,
+                          ROBIUL_DATA: { ...prev.constants.ROBIUL_DATA, education: e.target.value },
+                        },
+                      }))
+                    }
+                    className={inputClass}
+                  />
+                </div>
+                <div className="md:col-span-2">
+                  <label className={labelClass}>Mindset</label>
+                  <input
+                    type="text"
+                    value={data.constants.ROBIUL_DATA.mindset || ''}
+                    onChange={(e) =>
+                      setData((prev: any) => ({
+                        ...prev,
+                        constants: {
+                          ...prev.constants,
+                          ROBIUL_DATA: { ...prev.constants.ROBIUL_DATA, mindset: e.target.value },
+                        },
+                      }))
+                    }
+                    className={inputClass}
+                  />
+                </div>
+                <div className="md:col-span-2">
+                  <label className={labelClass}>Mission</label>
+                  <textarea
+                    rows={2}
+                    value={data.constants.ROBIUL_DATA.mission || ''}
+                    onChange={(e) =>
+                      setData((prev: any) => ({
+                        ...prev,
+                        constants: {
+                          ...prev.constants,
+                          ROBIUL_DATA: { ...prev.constants.ROBIUL_DATA, mission: e.target.value },
+                        },
+                      }))
+                    }
+                    className={inputClass}
+                  />
+                </div>
+              </div>
+
+              {/* Arrays: skills, learning, values */}
+              {(['skills', 'learning', 'values'] as const).map((fieldKey) => (
+                <div key={fieldKey} className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className={labelClass}>{fieldKey}</label>
+                    <button
+                      onClick={() => addToList(['constants', 'ROBIUL_DATA', fieldKey], 'New Item')}
+                      className="text-xs px-2.5 py-1 rounded bg-green-600 text-white cursor-pointer"
+                    >
+                      + Add
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {(data.constants.ROBIUL_DATA[fieldKey] || []).map((val: string, idx: number) => (
+                      <div
+                        key={idx}
+                        className={`flex items-center gap-1.5 border rounded-lg px-2 py-1 ${
+                          isDarkMode ? 'bg-white/5 border-white/10' : 'bg-white border-slate-200'
+                        }`}
+                      >
+                        <input
+                          type="text"
+                          value={val}
+                          onChange={(e) =>
+                            updateList(['constants', 'ROBIUL_DATA', fieldKey], idx, null, e.target.value)
+                          }
+                          className="bg-transparent text-xs focus:outline-none w-36"
+                        />
+                        <button
+                          onClick={() => removeFromList(['constants', 'ROBIUL_DATA', fieldKey], idx)}
+                          className="text-red-500 cursor-pointer"
+                        >
+                          <CloseIcon size={12} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </section>
+          )}
+
+          {/* PI PHONE TAB */}
+          {activeTab === 'piPhone' && (
+            <section className="space-y-6">
+              <h3 className="text-base font-bold text-green-500 border-b border-white/10 pb-2">
+                Pi Phone Section (Editable Content, Image, Links &amp; Features)
+              </h3>
+              <div className="grid md:grid-cols-2 gap-4">
+                <div>
+                  <label className={labelClass}>Title</label>
+                  <input
+                    type="text"
+                    value={piPhone.title || ''}
+                    onChange={(e) =>
+                      setData((prev: any) => ({
+                        ...prev,
+                        constants: { ...prev.constants, PI_PHONE: { ...piPhone, title: e.target.value } },
+                      }))
+                    }
+                    className={inputClass}
+                  />
+                </div>
+                <div>
+                  <label className={labelClass}>Subtitle / Tagline</label>
+                  <input
+                    type="text"
+                    value={piPhone.subtitle || ''}
+                    onChange={(e) =>
+                      setData((prev: any) => ({
+                        ...prev,
+                        constants: { ...prev.constants, PI_PHONE: { ...piPhone, subtitle: e.target.value } },
+                      }))
+                    }
+                    className={inputClass}
+                  />
+                </div>
+                <div className="md:col-span-2">
+                  <label className={labelClass}>Description</label>
+                  <textarea
+                    rows={3}
+                    value={piPhone.description || ''}
+                    onChange={(e) =>
+                      setData((prev: any) => ({
+                        ...prev,
+                        constants: { ...prev.constants, PI_PHONE: { ...piPhone, description: e.target.value } },
+                      }))
+                    }
+                    className={inputClass}
+                  />
+                </div>
+                <div>
+                  <label className={labelClass}>Version</label>
+                  <input
+                    type="text"
+                    value={piPhone.version || ''}
+                    onChange={(e) =>
+                      setData((prev: any) => ({
+                        ...prev,
+                        constants: { ...prev.constants, PI_PHONE: { ...piPhone, version: e.target.value } },
+                      }))
+                    }
+                    className={inputClass}
+                  />
+                </div>
+                <div>
+                  <label className={labelClass}>Android Compatibility</label>
+                  <input
+                    type="text"
+                    value={piPhone.androidSupport || ''}
+                    onChange={(e) =>
+                      setData((prev: any) => ({
+                        ...prev,
+                        constants: { ...prev.constants, PI_PHONE: { ...piPhone, androidSupport: e.target.value } },
+                      }))
+                    }
+                    className={inputClass}
+                  />
+                </div>
+                <div>
+                  <label className={labelClass}>Download APK URL</label>
+                  <input
+                    type="text"
+                    value={piPhone.downloadUrl || ''}
+                    onChange={(e) =>
+                      setData((prev: any) => ({
+                        ...prev,
+                        constants: { ...prev.constants, PI_PHONE: { ...piPhone, downloadUrl: e.target.value } },
+                      }))
+                    }
+                    className={inputClass}
+                  />
+                </div>
+                <div>
+                  <label className={labelClass}>GitHub Releases / More Info URL</label>
+                  <input
+                    type="text"
+                    value={piPhone.githubUrl || ''}
+                    onChange={(e) =>
+                      setData((prev: any) => ({
+                        ...prev,
+                        constants: { ...prev.constants, PI_PHONE: { ...piPhone, githubUrl: e.target.value } },
+                      }))
+                    }
+                    className={inputClass}
+                  />
+                </div>
+                <div className="md:col-span-2 space-y-2">
+                  <label className={labelClass}>Pi Phone Showcase Image (Optional URL or Upload)</label>
+                  <div className="flex gap-3 items-center">
+                    {piPhone.image && (
+                      <img
+                        src={piPhone.image}
+                        alt="Pi Phone"
+                        referrerPolicy="no-referrer"
+                        className="w-16 h-16 rounded-xl object-cover border border-white/10"
+                      />
+                    )}
+                    <input
+                      type="text"
+                      value={piPhone.image || ''}
+                      onChange={(e) =>
+                        setData((prev: any) => ({
+                          ...prev,
+                          constants: { ...prev.constants, PI_PHONE: { ...piPhone, image: e.target.value } },
+                        }))
+                      }
+                      placeholder="Paste image URL or upload"
+                      className={inputClass}
+                    />
+                    <div className="relative shrink-0">
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={(e) => handleImageUpload(e, ['constants', 'PI_PHONE', 'image'])}
+                        className="absolute inset-0 opacity-0 cursor-pointer"
+                      />
+                      <span className="inline-block px-3 py-2 rounded-lg text-xs font-semibold border border-dashed border-green-500/50 text-green-500">
+                        Upload
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Pi Phone Features */}
+              <div className="space-y-3">
+                <div className="flex items-center justify-between border-b border-white/10 pb-2">
+                  <h4 className="text-sm font-bold">Pi Phone Features</h4>
+                  <button
+                    onClick={() =>
+                      addToList(['constants', 'PI_PHONE', 'features'], {
+                        title: 'New Feature',
+                        description: 'Feature description',
+                      })
+                    }
+                    className="inline-flex items-center gap-1 text-xs px-3 py-1 rounded-lg bg-green-600 text-white cursor-pointer"
+                  >
+                    <Plus size={14} /> Add Feature
+                  </button>
+                </div>
+                <div className="grid md:grid-cols-2 gap-3">
+                  {(piPhone.features || []).map((feat: any, idx: number) => (
+                    <div
+                      key={idx}
+                      className={`p-4 rounded-xl border relative space-y-2 ${
+                        isDarkMode ? 'bg-white/5 border-white/10' : 'bg-white border-slate-200'
+                      }`}
+                    >
+                      <button
+                        onClick={() => removeFromList(['constants', 'PI_PHONE', 'features'], idx)}
+                        className="absolute top-3 right-3 text-red-500 cursor-pointer"
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                      <input
+                        type="text"
+                        value={feat.title}
+                        onChange={(e) =>
+                          updateList(['constants', 'PI_PHONE', 'features'], idx, 'title', e.target.value)
+                        }
+                        className={`${inputClass} pr-8`}
+                        placeholder="Feature title"
+                      />
+                      <textarea
+                        rows={2}
+                        value={feat.description}
+                        onChange={(e) =>
+                          updateList(['constants', 'PI_PHONE', 'features'], idx, 'description', e.target.value)
+                        }
+                        className={inputClass}
+                        placeholder="Feature description"
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </section>
+          )}
+
+          {/* GALLERY TAB */}
+          {activeTab === 'gallery' && (
+            <section className="space-y-6">
+              <div className="grid md:grid-cols-2 gap-4">
+                <div>
+                  <label className={labelClass}>Gallery Heading ({selectedLang.toUpperCase()})</label>
+                  <input
+                    type="text"
+                    value={data.translations[selectedLang].gallery.title}
+                    onChange={(e) => updateTranslation(selectedLang, 'gallery', 'title', e.target.value)}
+                    className={inputClass}
+                  />
+                </div>
+                <div>
+                  <label className={labelClass}>Hover Badge Text ({selectedLang.toUpperCase()})</label>
+                  <input
+                    type="text"
+                    value={data.translations[selectedLang].gallery.projectView}
+                    onChange={(e) => updateTranslation(selectedLang, 'gallery', 'projectView', e.target.value)}
+                    className={inputClass}
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between border-b border-white/10 pb-2">
+                <h3 className="text-base font-bold text-green-500">Gallery Images</h3>
+                <button
+                  onClick={() => addToList(['constants', 'IMAGES', 'gallery'], '')}
+                  className="inline-flex items-center gap-1 text-xs px-3 py-1.5 rounded-lg bg-green-600 text-white font-semibold cursor-pointer"
+                >
+                  <Plus size={14} /> Add Image
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+                {data.constants.IMAGES.gallery.map((url: string, idx: number) => (
+                  <div
+                    key={idx}
+                    className={`rounded-xl border p-3 space-y-2 ${
+                      isDarkMode ? 'bg-white/5 border-white/10' : 'bg-white border-slate-200'
+                    }`}
+                  >
+                    <div className="aspect-video rounded-lg overflow-hidden bg-black/20 flex items-center justify-center">
+                      {url ? (
+                        <img src={url} alt="" referrerPolicy="no-referrer" className="w-full h-full object-cover" />
+                      ) : (
+                        <ImageIcon className="text-slate-500" size={28} />
+                      )}
+                    </div>
+                    <input
+                      type="text"
+                      value={url}
+                      onChange={(e) => updateList(['constants', 'IMAGES', 'gallery'], idx, null, e.target.value)}
+                      placeholder="Paste Image URL..."
+                      className={inputClass}
+                    />
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="relative flex-1">
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={(e) => handleImageUpload(e, ['constants', 'IMAGES', 'gallery'], idx)}
+                          className="absolute inset-0 opacity-0 cursor-pointer"
+                        />
+                        <span className="block text-center py-1.5 rounded-lg text-xs border border-dashed border-white/20">
+                          Upload File
+                        </span>
+                      </div>
+                      <button
+                        onClick={() => removeFromList(['constants', 'IMAGES', 'gallery'], idx)}
+                        className="px-3 py-1.5 rounded-lg bg-red-500/15 text-red-500 text-xs font-semibold cursor-pointer"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {/* SOCIAL & CONTACT TAB */}
+          {activeTab === 'social' && (
+            <div className="space-y-8">
+              <section className="space-y-4">
+                <div className="flex items-center justify-between border-b border-white/10 pb-2">
+                  <h3 className="text-base font-bold text-green-500">Social Links</h3>
+                  <button
+                    onClick={() =>
+                      addToList(['constants', 'SOCIAL_CONNECTS'], {
+                        number: (data.constants.SOCIAL_CONNECTS?.length || 0) + 1,
+                        platform: 'GitHub',
+                        value: 'username',
+                        link: 'https://github.com/',
+                        subtitle: 'Open source',
+                      })
+                    }
+                    className="inline-flex items-center gap-1 text-xs px-3 py-1.5 rounded-lg bg-green-600 text-white font-semibold cursor-pointer"
+                  >
+                    <Plus size={14} /> Add Social
+                  </button>
+                </div>
+
+                <div className="grid md:grid-cols-2 gap-4">
+                  <div>
+                    <label className={labelClass}>Connect Title ({selectedLang.toUpperCase()})</label>
+                    <input
+                      type="text"
+                      value={data.translations[selectedLang].connect.title}
+                      onChange={(e) => updateTranslation(selectedLang, 'connect', 'title', e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass}>Connect Subtitle ({selectedLang.toUpperCase()})</label>
+                    <input
+                      type="text"
+                      value={data.translations[selectedLang].connect.subtitle}
+                      onChange={(e) => updateTranslation(selectedLang, 'connect', 'subtitle', e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-3">
+                  {data.constants.SOCIAL_CONNECTS.map((social: any, idx: number) => (
+                    <div
+                      key={idx}
+                      className={`p-4 rounded-xl border relative grid md:grid-cols-4 gap-3 ${
+                        isDarkMode ? 'bg-white/5 border-white/10' : 'bg-white border-slate-200'
+                      }`}
+                    >
+                      <button
+                        onClick={() => removeFromList(['constants', 'SOCIAL_CONNECTS'], idx)}
+                        className="absolute top-3 right-3 text-red-500 cursor-pointer"
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                      <div>
+                        <label className={labelClass}>Platform</label>
+                        <input
+                          type="text"
+                          value={social.platform}
+                          onChange={(e) => updateList(['constants', 'SOCIAL_CONNECTS'], idx, 'platform', e.target.value)}
+                          className={inputClass}
+                        />
+                      </div>
+                      <div>
+                        <label className={labelClass}>Display Value</label>
+                        <input
+                          type="text"
+                          value={social.value}
+                          onChange={(e) => updateList(['constants', 'SOCIAL_CONNECTS'], idx, 'value', e.target.value)}
+                          className={inputClass}
+                        />
+                      </div>
+                      <div>
+                        <label className={labelClass}>URL</label>
+                        <input
+                          type="text"
+                          value={social.link}
+                          onChange={(e) => updateList(['constants', 'SOCIAL_CONNECTS'], idx, 'link', e.target.value)}
+                          className={inputClass}
+                        />
+                      </div>
+                      <div className="pr-6">
+                        <label className={labelClass}>Subtitle</label>
+                        <input
+                          type="text"
+                          value={social.subtitle || ''}
+                          onChange={(e) => updateList(['constants', 'SOCIAL_CONNECTS'], idx, 'subtitle', e.target.value)}
+                          className={inputClass}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </section>
+
+              <section className="space-y-4">
+                <h3 className="text-base font-bold text-green-500 border-b border-white/10 pb-2">
+                  Get In Touch Section ({selectedLang.toUpperCase()})
+                </h3>
+                <div className="grid md:grid-cols-2 gap-4">
+                  <div>
+                    <label className={labelClass}>Heading</label>
+                    <input
+                      type="text"
+                      value={data.translations[selectedLang].contact.title}
+                      onChange={(e) => updateTranslation(selectedLang, 'contact', 'title', e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass}>Button Label</label>
+                    <input
+                      type="text"
+                      value={data.translations[selectedLang].contact.button}
+                      onChange={(e) => updateTranslation(selectedLang, 'contact', 'button', e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass}>Description</label>
+                    <input
+                      type="text"
+                      value={data.translations[selectedLang].contact.description}
+                      onChange={(e) => updateTranslation(selectedLang, 'contact', 'description', e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass}>WhatsApp / Contact URL</label>
+                    <input
+                      type="text"
+                      value={settingsData.whatsappUrl || ''}
+                      onChange={(e) =>
+                        setData((prev: any) => ({
+                          ...prev,
+                          constants: {
+                            ...prev.constants,
+                            SETTINGS: { ...settingsData, whatsappUrl: e.target.value },
+                          },
+                        }))
+                      }
+                      className={inputClass}
+                    />
+                  </div>
+                </div>
+              </section>
+            </div>
+          )}
+
+          {/* THEME & NAV TAB */}
+          {activeTab === 'theme' && (
+            <div className="space-y-8">
+              <section className="space-y-4">
+                <h3 className="text-base font-bold text-green-500 border-b border-white/10 pb-2">
+                  Navigation Labels ({selectedLang.toUpperCase()})
+                </h3>
+                <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+                  {Object.keys(data.translations[selectedLang].nav).map((key) => (
+                    <div key={key}>
+                      <label className={labelClass}>{key}</label>
+                      <input
+                        type="text"
+                        value={data.translations[selectedLang].nav[key]}
+                        onChange={(e) => updateTranslation(selectedLang, 'nav', key, e.target.value)}
+                        className={inputClass}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </section>
+
+              <section className="space-y-4">
+                <h3 className="text-base font-bold text-green-500 border-b border-white/10 pb-2">
+                  Footer ({selectedLang.toUpperCase()})
+                </h3>
+                <div className="grid md:grid-cols-2 gap-4">
+                  <div>
+                    <label className={labelClass}>Copyright Text (supports &#123;year&#125;)</label>
+                    <input
+                      type="text"
+                      value={data.translations[selectedLang].footer.rights}
+                      onChange={(e) => updateTranslation(selectedLang, 'footer', 'rights', e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass}>Made With Text</label>
+                    <input
+                      type="text"
+                      value={data.translations[selectedLang].footer.madeWith}
+                      onChange={(e) => updateTranslation(selectedLang, 'footer', 'madeWith', e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                </div>
+              </section>
+
+              <section className="space-y-4">
+                <div className="flex items-center justify-between border-b border-white/10 pb-2">
+                  <h3 className="text-base font-bold text-green-500">Theme Accent Colors</h3>
+                  <button
+                    onClick={() => addToList(['constants', 'THEME_COLORS'], { name: 'Teal', color: '#14b8a6' })}
+                    className="inline-flex items-center gap-1 text-xs px-3 py-1 rounded-lg bg-green-600 text-white cursor-pointer"
+                  >
+                    <Plus size={14} /> Add Color
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+                  {data.constants.THEME_COLORS.map((theme: any, idx: number) => (
+                    <div
+                      key={idx}
+                      className={`p-3 rounded-xl border flex items-center gap-3 relative ${
+                        isDarkMode ? 'bg-white/5 border-white/10' : 'bg-white border-slate-200'
+                      }`}
+                    >
+                      <input
+                        type="color"
+                        value={theme.color}
+                        onChange={(e) => updateList(['constants', 'THEME_COLORS'], idx, 'color', e.target.value)}
+                        className="w-8 h-8 rounded cursor-pointer bg-transparent border-0"
+                      />
+                      <input
+                        type="text"
+                        value={theme.name}
+                        onChange={(e) => updateList(['constants', 'THEME_COLORS'], idx, 'name', e.target.value)}
+                        className="flex-1 bg-transparent text-xs font-bold focus:outline-none"
+                      />
+                      <button
+                        onClick={() => removeFromList(['constants', 'THEME_COLORS'], idx)}
+                        className="text-red-500 cursor-pointer"
+                      >
+                        <CloseIcon size={14} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            </div>
+          )}
+        </div>
+      </main>
+    </div>
+  );
+};
