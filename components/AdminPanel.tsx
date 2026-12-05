@@ -30,7 +30,7 @@ import {
   signOut,
 } from '../firebase';
 import { PI_PHONE_DATA as DEFAULT_PI_PHONE } from '../constants';
-import type { PiPhoneImageItem } from './PiPhonePage';
+import { parseYouTubeVideoUrl, type PiPhoneImageItem } from './PiPhonePage';
 
 export const LANGUAGES = [
   { code: 'en', label: 'English' },
@@ -89,6 +89,10 @@ export async function saveSiteContentToFirestore(siteData: any): Promise<void> {
       ...DEFAULT_PI_PHONE,
       ...rawPiPhone,
       image: String(rawPiPhone.image ?? '').slice(0, 290000),
+      tutorialVideoUrl: String(rawPiPhone.tutorialVideoUrl ?? '').trim().slice(0, 2048),
+      tutorialVideoLabel: String(rawPiPhone.tutorialVideoLabel ?? DEFAULT_PI_PHONE.tutorialVideoLabel ?? 'Video Guide').slice(0, 100),
+      tutorialVideoTitle: String(rawPiPhone.tutorialVideoTitle ?? DEFAULT_PI_PHONE.tutorialVideoTitle ?? 'How to Download & Use Pi Phone').slice(0, 200),
+      tutorialVideoSubtitle: String(rawPiPhone.tutorialVideoSubtitle ?? DEFAULT_PI_PHONE.tutorialVideoSubtitle ?? '').slice(0, 600),
       features: Array.isArray(rawPiPhone.features)
         ? rawPiPhone.features.slice(0, 20).map((f: any) => ({
             title: String(f?.title ?? ''),
@@ -373,7 +377,7 @@ export const AdminDashboard: React.FC<{
         setSyncStatus('error');
         setSyncError(err?.message || 'Failed to save to Firebase');
       }
-    }, 650);
+    }, 300);
 
     return () => clearTimeout(timer);
   }, [data, autoSync]);
@@ -388,6 +392,17 @@ export const AdminDashboard: React.FC<{
       setSyncStatus('error');
       setSyncError(err?.message || 'Failed to save to Firebase');
     }
+  };
+
+  const handleDoneAndFlush = async () => {
+    if (syncStatus === 'saving') {
+      try {
+        await saveSiteContentToFirestore(data);
+      } catch (err) {
+        console.error('Flush on close failed:', err);
+      }
+    }
+    onClose();
   };
 
   const handleLogout = async () => {
@@ -728,7 +743,7 @@ export const AdminDashboard: React.FC<{
             <LogOut size={13} /> Logout
           </button>
           <button
-            onClick={onClose}
+            onClick={handleDoneAndFlush}
             className={`px-3 py-1.5 text-xs font-semibold cursor-pointer ${
               isDarkMode ? 'text-white/60 hover:text-white' : 'text-slate-600 hover:text-slate-900'
             }`}
@@ -1771,10 +1786,108 @@ export const AdminDashboard: React.FC<{
                 </div>
               </div>
 
-              {/* 6. FAQ Section */}
+              {/* 6. YouTube Tutorial Video (How to Download & Use) */}
+              {(() => {
+                const previewVideo = parseYouTubeVideoUrl(piPhone.tutorialVideoUrl);
+                return (
+                  <div className="space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-2">
+                      <div>
+                        <h3 className="text-base font-bold text-green-500">
+                          6. YouTube Tutorial Video (Shows Right Below Download &amp; Install)
+                        </h3>
+                        <p className={`text-xs ${isDarkMode ? 'text-white/50' : 'text-slate-500'}`}>
+                          Paste any YouTube link (watch, youtu.be, shorts, or embed) — displays with its YouTube thumbnail right below the Download &amp; How to Install options.
+                        </p>
+                      </div>
+                      {piPhone.tutorialVideoUrl && (
+                        <button
+                          type="button"
+                          onClick={() => updatePiPhoneField('tutorialVideoUrl', '')}
+                          className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-red-500/15 text-red-500 cursor-pointer"
+                        >
+                          Remove Video Link
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="grid md:grid-cols-2 gap-4">
+                      <div className="md:col-span-2">
+                        <label className={labelClass}>YouTube Video Link (How to Download &amp; Use)</label>
+                        <input
+                          type="url"
+                          value={piPhone.tutorialVideoUrl ?? ''}
+                          onChange={(e) => updatePiPhoneField('tutorialVideoUrl', e.target.value)}
+                          placeholder="https://www.youtube.com/watch?v=... or https://youtu.be/..."
+                          className={inputClass}
+                        />
+                        {piPhone.tutorialVideoUrl && !previewVideo && (
+                          <p className="text-xs text-red-500 mt-1">
+                            Please enter a valid http/https YouTube link.
+                          </p>
+                        )}
+                      </div>
+                      <div>
+                        <label className={labelClass}>Video Section Label</label>
+                        <input
+                          type="text"
+                          value={piPhone.tutorialVideoLabel ?? ''}
+                          onChange={(e) => updatePiPhoneField('tutorialVideoLabel', e.target.value)}
+                          placeholder="Video Guide"
+                          className={inputClass}
+                        />
+                      </div>
+                      <div>
+                        <label className={labelClass}>Video Section Title</label>
+                        <input
+                          type="text"
+                          value={piPhone.tutorialVideoTitle ?? ''}
+                          onChange={(e) => updatePiPhoneField('tutorialVideoTitle', e.target.value)}
+                          placeholder="How to Download & Use Pi Phone"
+                          className={inputClass}
+                        />
+                      </div>
+                      <div className="md:col-span-2">
+                        <label className={labelClass}>Video Description / Subtitle</label>
+                        <textarea
+                          rows={2}
+                          value={piPhone.tutorialVideoSubtitle ?? ''}
+                          onChange={(e) => updatePiPhoneField('tutorialVideoSubtitle', e.target.value)}
+                          placeholder="Watch this step-by-step video tutorial..."
+                          className={inputClass}
+                        />
+                      </div>
+                    </div>
+
+                    {previewVideo?.thumbnailUrl && (
+                      <div className="space-y-1.5">
+                        <span className="text-xs font-semibold text-green-500">
+                          YouTube Thumbnail Preview (Ready — click &quot;Save Now&quot; or Done):
+                        </span>
+                        <div className="relative aspect-video w-full max-w-md rounded-xl overflow-hidden border border-white/10 bg-black">
+                          <img
+                            src={previewVideo.thumbnailUrl}
+                            onError={(e) => {
+                              const img = e.currentTarget;
+                              if (previewVideo.fallbackThumbnailUrl && img.src !== previewVideo.fallbackThumbnailUrl) {
+                                img.src = previewVideo.fallbackThumbnailUrl;
+                              }
+                            }}
+                            alt="YouTube Tutorial Thumbnail"
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
+              {/* 7. FAQ Section */}
               <div className="space-y-4">
                 <div className="flex items-center justify-between border-b border-white/10 pb-2">
-                  <h3 className="text-base font-bold text-green-500">6. FAQ Section</h3>
+                  <h3 className="text-base font-bold text-green-500">7. FAQ Section</h3>
                   <button
                     type="button"
                     onClick={() =>
@@ -1854,10 +1967,10 @@ export const AdminDashboard: React.FC<{
                 </div>
               </div>
 
-              {/* 7. Footer, Support Links & Legal Modals */}
+              {/* 8. Footer, Support Links & Legal Modals */}
               <div className="space-y-4">
                 <div className="flex items-center justify-between border-b border-white/10 pb-2">
-                  <h3 className="text-base font-bold text-green-500">7. Footer, Support Links &amp; Legal Modals</h3>
+                  <h3 className="text-base font-bold text-green-500">8. Footer, Support Links &amp; Legal Modals</h3>
                   <button
                     type="button"
                     onClick={() =>

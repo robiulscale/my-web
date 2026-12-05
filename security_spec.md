@@ -6,7 +6,7 @@
 - `updatedBy` must always equal `request.auth.uid`.
 - `createdAt` must equal `request.time` on create and remain immutable on update; `updatedAt` must equal `request.time` on create and update.
 - All top-level keys on `SiteContent` are strictly allowlisted (`translations`, `constants`, `updatedBy`, `createdAt`, `updatedAt`) to prevent shadow field injection.
-- All arrays inside `constants` (`THEME_COLORS`, `SOCIAL_CONNECTS`, `CONTACTS`, `IMAGES.gallery`, `PI_PHONE.features`, `PI_PHONE.securityPillars`, `PI_PHONE.faqs`, `PI_PHONE.installSteps`, `PI_PHONE.supportLinks`, `ROBIUL_DATA.skills`, etc.) are size-bounded.
+- All arrays inside `constants` (`THEME_COLORS`, `SOCIAL_CONNECTS`, `CONTACTS`, `IMAGES.gallery`, `PI_PHONE.features`, `PI_PHONE.securityPillars`, `PI_PHONE.faqs`, `PI_PHONE.installSteps`, `PI_PHONE.supportLinks`, `ROBIUL_DATA.skills`, etc.) are size-bounded, and `PI_PHONE.tutorialVideoUrl`/`tutorialVideoTitle`/`tutorialVideoSubtitle`/`tutorialVideoLabel` are type- and size-bounded.
 - `/pi_phone_images/{imageId}` stores individual Pi Phone screenshots so admins can upload any number of images without overflowing `/site_content/main`. Public `get`/`list` is strictly restricted to `isPublished == true` documents (or admins); `create`, `update`, and `delete` are strictly restricted to verified admins with `createdBy == request.auth.uid` and server timestamps.
 - `/admins/{userId}` cannot be created, updated, or deleted from client SDKs (preventing self-assigned privilege escalation).
 

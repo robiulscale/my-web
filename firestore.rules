@@ -91,6 +91,10 @@ service cloud.firestore {
         (data.constants.CONTACTS.size() == 0 || data.constants.CONTACTS[0] is map) &&
         data.constants.PI_PHONE is map &&
         (!('image' in data.constants.PI_PHONE) || (data.constants.PI_PHONE.image is string && data.constants.PI_PHONE.image.size() <= 300000)) &&
+        (!('tutorialVideoUrl' in data.constants.PI_PHONE) || (data.constants.PI_PHONE.tutorialVideoUrl is string && data.constants.PI_PHONE.tutorialVideoUrl.size() <= 2048)) &&
+        (!('tutorialVideoLabel' in data.constants.PI_PHONE) || (data.constants.PI_PHONE.tutorialVideoLabel is string && data.constants.PI_PHONE.tutorialVideoLabel.size() <= 100)) &&
+        (!('tutorialVideoTitle' in data.constants.PI_PHONE) || (data.constants.PI_PHONE.tutorialVideoTitle is string && data.constants.PI_PHONE.tutorialVideoTitle.size() <= 200)) &&
+        (!('tutorialVideoSubtitle' in data.constants.PI_PHONE) || (data.constants.PI_PHONE.tutorialVideoSubtitle is string && data.constants.PI_PHONE.tutorialVideoSubtitle.size() <= 600)) &&
         data.constants.PI_PHONE.features is list &&
         data.constants.PI_PHONE.features.size() <= 20 &&
         (data.constants.PI_PHONE.features.size() == 0 || data.constants.PI_PHONE.features[0] is map) &&

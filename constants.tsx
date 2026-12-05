@@ -151,6 +151,10 @@ export const PI_PHONE_DATA = {
     "When prompted, allow \"Install unknown apps\" in your browser or Files settings.",
     "Open Pi Phone, add your SIP account (or skip), and optionally set it as Default Dialer."
   ],
+  tutorialVideoLabel: "Video Guide",
+  tutorialVideoTitle: "How to Download & Use Pi Phone",
+  tutorialVideoSubtitle: "Watch this step-by-step video tutorial to download, install the APK, and configure your SIM + SIP VoIP calls.",
+  tutorialVideoUrl: "",
   faqLabel: "Frequently Asked Questions",
   faqHeading: "Common questions about Pi Phone",
   faqs: [

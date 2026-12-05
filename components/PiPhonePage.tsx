@@ -39,6 +39,7 @@ import {
   Send,
   Facebook,
   ZoomIn,
+  PlayCircle,
 } from 'lucide-react';
 
 export interface PiPhoneFeature {
@@ -109,6 +110,10 @@ export interface PiPhoneData {
   downloadSubheading?: string;
   installGuideTitle?: string;
   installSteps?: string[];
+  tutorialVideoLabel?: string;
+  tutorialVideoTitle?: string;
+  tutorialVideoSubtitle?: string;
+  tutorialVideoUrl?: string;
   faqLabel?: string;
   faqHeading?: string;
   faqs?: PiPhoneFaq[];
@@ -298,6 +303,82 @@ const DEFAULT_SUPPORT_LINKS: PiPhoneSupportLink[] = [
   { platform: 'Telegram', label: 'Telegram', url: 'https://t.me/robiulscale' },
 ];
 
+export interface ParsedVideoInfo {
+  videoId: string | null;
+  embedUrl: string | null;
+  watchUrl: string;
+  thumbnailUrl: string | null;
+  fallbackThumbnailUrl: string | null;
+}
+
+export function parseYouTubeVideoUrl(rawUrl?: string): ParsedVideoInfo | null {
+  let trimmed = (rawUrl || '').trim();
+  if (!trimmed) return null;
+
+  // Support pasting full <iframe src="..."> embed snippet
+  const iframeMatch = trimmed.match(/src=["']([^"']+)["']/i);
+  if (iframeMatch?.[1]) {
+    trimmed = iframeMatch[1].trim();
+  }
+
+  const normalized = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  let parsed: URL;
+  try {
+    parsed = new URL(normalized);
+  } catch {
+    return null;
+  }
+
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    return null;
+  }
+
+  const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
+  let videoId: string | null = null;
+
+  if (host === 'youtu.be') {
+    const seg = parsed.pathname.split('/').filter(Boolean)[0];
+    if (seg && /^[a-zA-Z0-9_-]{6,20}$/.test(seg)) {
+      videoId = seg;
+    }
+  } else if (
+    host === 'youtube.com' ||
+    host === 'm.youtube.com' ||
+    host === 'music.youtube.com' ||
+    host === 'youtube-nocookie.com'
+  ) {
+    const vParam = parsed.searchParams.get('v');
+    if (vParam && /^[a-zA-Z0-9_-]{6,20}$/.test(vParam)) {
+      videoId = vParam;
+    } else {
+      const parts = parsed.pathname.split('/').filter(Boolean);
+      if (parts.length >= 2 && ['embed', 'shorts', 'live', 'v'].includes(parts[0])) {
+        if (/^[a-zA-Z0-9_-]{6,20}$/.test(parts[1])) {
+          videoId = parts[1];
+        }
+      }
+    }
+  }
+
+  if (videoId) {
+    return {
+      videoId,
+      embedUrl: `https://www.youtube.com/embed/${videoId}?rel=0&autoplay=1`,
+      watchUrl: `https://www.youtube.com/watch?v=${videoId}`,
+      thumbnailUrl: `https://i.ytimg.com/vi/${videoId}/maxresdefault.jpg`,
+      fallbackThumbnailUrl: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+    };
+  }
+
+  return {
+    videoId: null,
+    embedUrl: null,
+    watchUrl: parsed.toString(),
+    thumbnailUrl: null,
+    fallbackThumbnailUrl: null,
+  };
+}
+
 export const PiPhonePage: React.FC<PiPhonePageProps> = ({
   piPhoneData,
   piPhoneImages = [],
@@ -326,6 +407,11 @@ export const PiPhonePage: React.FC<PiPhonePageProps> = ({
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [legalModal, setLegalModal] = useState<'privacy' | 'terms' | null>(null);
   const [lightboxImage, setLightboxImage] = useState<PiPhoneImageItem | null>(null);
+  const [isPlayingTutorial, setIsPlayingTutorial] = useState(false);
+
+  useEffect(() => {
+    setIsPlayingTutorial(false);
+  }, [piPhoneData.tutorialVideoUrl]);
 
   useEffect(() => {
     if (phoneScreen !== 'incall' || controls.hold) return;
@@ -403,6 +489,8 @@ export const PiPhonePage: React.FC<PiPhonePageProps> = ({
     if (p.includes('telegram')) return <Send className="w-3.5 h-3.5" />;
     return <Globe className="w-3.5 h-3.5" />;
   };
+
+  const videoGuideInfo = parseYouTubeVideoUrl(piPhoneData.tutorialVideoUrl);
 
   const navLinks = [
     ...(piPhoneImages.length > 0 ? [{ id: 'screenshots', label: 'Screenshots' }] : []),
@@ -1159,6 +1247,132 @@ export const PiPhonePage: React.FC<PiPhonePageProps> = ({
                 </div>
               </div>
             </div>
+
+            {/* Embedded Video Guide directly below Download & Install Options */}
+            {videoGuideInfo && (
+              <div
+                id="video-guide"
+                className={`mt-10 pt-8 border-t scroll-mt-24 ${
+                  darkMode ? 'border-white/10' : 'border-slate-200/80'
+                }`}
+              >
+                <div className="grid lg:grid-cols-12 gap-8 items-center">
+                  <div className="lg:col-span-5 space-y-4">
+                    <span
+                      className={`inline-flex items-center gap-1.5 text-xs font-jetbrains font-semibold tracking-wider uppercase ${
+                        darkMode ? 'text-cyan-400' : 'text-cyan-700'
+                      }`}
+                    >
+                      <PlayCircle className="w-3.5 h-3.5" />
+                      {piPhoneData.tutorialVideoLabel || 'Video Guide'}
+                    </span>
+                    <h3
+                      className={`text-2xl sm:text-3xl font-bold tracking-tight ${headingText}`}
+                      style={{ textWrap: 'balance' }}
+                    >
+                      {piPhoneData.tutorialVideoTitle || 'How to Download & Use Pi Phone'}
+                    </h3>
+                    {(piPhoneData.tutorialVideoSubtitle ??
+                      'Watch this step-by-step video tutorial to download, install the APK, and configure your SIM + SIP VoIP calls.') && (
+                      <p className={`text-sm leading-relaxed ${mutedText}`}>
+                        {piPhoneData.tutorialVideoSubtitle ??
+                          'Watch this step-by-step video tutorial to download, install the APK, and configure your SIM + SIP VoIP calls.'}
+                      </p>
+                    )}
+                    <div className="flex flex-wrap items-center gap-3 pt-1">
+                      {videoGuideInfo.embedUrl && !isPlayingTutorial && (
+                        <button
+                          type="button"
+                          onClick={() => setIsPlayingTutorial(true)}
+                          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold text-slate-950 bg-gradient-to-r from-cyan-400 to-emerald-400 hover:from-cyan-300 hover:to-emerald-300 shadow-lg transition-all cursor-pointer"
+                        >
+                          <PlayCircle className="w-4 h-4" />
+                          <span>Play Tutorial</span>
+                        </button>
+                      )}
+                      <a
+                        href={videoGuideInfo.watchUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold border transition-colors ${
+                          darkMode
+                            ? 'border-white/15 text-slate-200 hover:bg-white/[0.06]'
+                            : 'border-slate-300 text-slate-800 hover:bg-slate-100'
+                        }`}
+                      >
+                        <span>Watch on YouTube</span>
+                        <ExternalLink className="w-3.5 h-3.5 opacity-75" />
+                      </a>
+                    </div>
+                  </div>
+
+                  <div className="lg:col-span-7">
+                    {videoGuideInfo.embedUrl ? (
+                      <div
+                        className={`relative aspect-video w-full rounded-2xl overflow-hidden border shadow-xl ${
+                          darkMode ? 'border-white/15 bg-black' : 'border-slate-200 bg-slate-950'
+                        }`}
+                      >
+                        {isPlayingTutorial ? (
+                          <iframe
+                            src={videoGuideInfo.embedUrl}
+                            title={piPhoneData.tutorialVideoTitle || 'How to Download & Use Pi Phone'}
+                            className="absolute inset-0 w-full h-full"
+                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                            referrerPolicy="strict-origin-when-cross-origin"
+                            allowFullScreen
+                          />
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setIsPlayingTutorial(true)}
+                            className="group relative w-full h-full block cursor-pointer text-left"
+                            aria-label="Play YouTube Tutorial Video"
+                          >
+                            <img
+                              src={videoGuideInfo.thumbnailUrl || videoGuideInfo.fallbackThumbnailUrl || ''}
+                              onError={(e) => {
+                                const img = e.currentTarget;
+                                if (videoGuideInfo.fallbackThumbnailUrl && img.src !== videoGuideInfo.fallbackThumbnailUrl) {
+                                  img.src = videoGuideInfo.fallbackThumbnailUrl;
+                                }
+                              }}
+                              alt={piPhoneData.tutorialVideoTitle || 'Pi Phone Video Tutorial'}
+                              referrerPolicy="no-referrer"
+                              className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-500"
+                            />
+                            <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/25 to-black/10 group-hover:bg-black/35 transition-colors flex flex-col items-center justify-center gap-3">
+                              <span className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-red-600 group-hover:bg-red-500 text-white shadow-2xl flex items-center justify-center transition-transform duration-200 group-hover:scale-110">
+                                <PlayCircle className="w-9 h-9 sm:w-10 sm:h-10 fill-white/15" />
+                              </span>
+                              <span className="px-3.5 py-1.5 rounded-full bg-black/70 backdrop-blur-md text-white text-xs font-medium border border-white/15">
+                                Click to Play Video Tutorial
+                              </span>
+                            </div>
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      <div className={`rounded-2xl p-8 text-center space-y-4 ${subtleSurface}`}>
+                        <p className={`text-sm ${mutedText}`}>
+                          Click below to watch the download &amp; usage tutorial video.
+                        </p>
+                        <a
+                          href={videoGuideInfo.watchUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-2 px-6 py-3 rounded-xl text-sm font-bold text-slate-950 bg-gradient-to-r from-cyan-400 to-emerald-400 hover:from-cyan-300 hover:to-emerald-300 shadow-lg"
+                        >
+                          <PlayCircle className="w-4 h-4" />
+                          <span>Open Video Tutorial</span>
+                          <ExternalLink className="w-4 h-4" />
+                        </a>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         </section>
 
