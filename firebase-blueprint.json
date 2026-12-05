@@ -39,6 +39,58 @@
         "updatedAt"
       ]
     },
+    "PiPhoneImage": {
+      "title": "PiPhoneImage",
+      "description": "Individual screenshot or showcase picture for the Pi Phone app page (stored per document so unlimited pictures can be uploaded).",
+      "type": "object",
+      "properties": {
+        "url": {
+          "type": "string",
+          "description": "Image URL or compressed JPEG data URI.",
+          "minLength": 1,
+          "maxLength": 750000
+        },
+        "caption": {
+          "type": "string",
+          "description": "Optional short caption for the screenshot.",
+          "maxLength": 200
+        },
+        "order": {
+          "type": "number",
+          "description": "Display sort order."
+        },
+        "isPublished": {
+          "type": "boolean",
+          "description": "Whether the screenshot is visible to public visitors."
+        },
+        "createdBy": {
+          "type": "string",
+          "description": "UID of the admin who uploaded the screenshot.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated."
+        }
+      },
+      "required": [
+        "url",
+        "caption",
+        "order",
+        "isPublished",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
     "AdminUser": {
       "title": "AdminUser",
       "description": "Authorized admin record keyed by Firebase Auth UID.",
@@ -68,6 +120,10 @@
     "/site_content/{docId}": {
       "schema": { "$ref": "#/entities/SiteContent" },
       "description": "Stores the live portfolio and Pi Phone content configuration at /site_content/main."
+    },
+    "/pi_phone_images/{imageId}": {
+      "schema": { "$ref": "#/entities/PiPhoneImage" },
+      "description": "Stores individual Pi Phone app screenshots and showcase photos."
     },
     "/admins/{userId}": {
       "schema": { "$ref": "#/entities/AdminUser" },

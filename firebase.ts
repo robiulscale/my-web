@@ -9,11 +9,16 @@ import {
 } from 'firebase/auth';
 import {
   getFirestore,
+  collection,
   doc,
   getDoc,
   getDocFromServer,
   setDoc,
+  deleteDoc,
   onSnapshot,
+  query,
+  where,
+  limit,
   serverTimestamp,
 } from 'firebase/firestore';
 import firebaseConfig from './firebase-applet-config.json';
@@ -27,6 +32,7 @@ googleProvider.setCustomParameters({ prompt: 'select_account' });
 export const ADMIN_EMAIL = 'mdrobiulislamy75@gmail.com';
 export const SITE_CONTENT_COLLECTION = 'site_content';
 export const SITE_CONTENT_DOC_ID = 'main';
+export const PI_PHONE_IMAGES_COLLECTION = 'pi_phone_images';
 
 export enum OperationType {
   CREATE = 'create',
@@ -92,10 +98,15 @@ async function testConnection() {
 testConnection();
 
 export {
+  collection,
   doc,
   getDoc,
   setDoc,
+  deleteDoc,
   onSnapshot,
+  query,
+  where,
+  limit,
   serverTimestamp,
   signInWithPopup,
   signOut,

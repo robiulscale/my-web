@@ -6,7 +6,8 @@
 - `updatedBy` must always equal `request.auth.uid`.
 - `createdAt` must equal `request.time` on create and remain immutable on update; `updatedAt` must equal `request.time` on create and update.
 - All top-level keys on `SiteContent` are strictly allowlisted (`translations`, `constants`, `updatedBy`, `createdAt`, `updatedAt`) to prevent shadow field injection.
-- All arrays inside `constants` (`THEME_COLORS`, `SOCIAL_CONNECTS`, `CONTACTS`, `IMAGES.gallery`, `PI_PHONE.features`, `ROBIUL_DATA.skills`, etc.) are size-bounded.
+- All arrays inside `constants` (`THEME_COLORS`, `SOCIAL_CONNECTS`, `CONTACTS`, `IMAGES.gallery`, `PI_PHONE.features`, `PI_PHONE.securityPillars`, `PI_PHONE.faqs`, `PI_PHONE.installSteps`, `PI_PHONE.supportLinks`, `ROBIUL_DATA.skills`, etc.) are size-bounded.
+- `/pi_phone_images/{imageId}` stores individual Pi Phone screenshots so admins can upload any number of images without overflowing `/site_content/main`. Public `get`/`list` is strictly restricted to `isPublished == true` documents (or admins); `create`, `update`, and `delete` are strictly restricted to verified admins with `createdBy == request.auth.uid` and server timestamps.
 - `/admins/{userId}` cannot be created, updated, or deleted from client SDKs (preventing self-assigned privilege escalation).
 
 ## 2. The "Dirty Dozen" Payloads (Expected: PERMISSION_DENIED)
@@ -19,6 +20,6 @@
 7. Admin update attempting to mutate immutable `createdAt`.
 8. Admin write with missing `translations` or `constants` keys.
 9. Admin write to an invalid path `/site_content/otherDoc` or oversized ID (>128 chars).
-10. Unauthenticated `list` query on `/site_content` collection.
-11. Authenticated user attempting to create `/admins/{uid}` to escalate privileges.
-12. Unauthenticated or non-owner user reading `/admins/{otherUid}`.
+10. Unauthenticated `list` query on `/site_content` collection or unpublished `pi_phone_images`.
+11. Unauthenticated or non-admin user creating, updating, or deleting `/pi_phone_images/{imageId}`, or injecting oversized `url` (>750KB) / extra shadow field.
+12. Authenticated user attempting to create `/admins/{uid}` to escalate privileges, or non-owner reading `/admins/{otherUid}`.

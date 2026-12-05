@@ -32,6 +32,26 @@ service cloud.firestore {
         );
     }
 
+    // --- PI PHONE IMAGE VALIDATION BLUEPRINT ---
+    function isValidPiPhoneImage(data) {
+      return data.keys().hasAll(['url', 'caption', 'order', 'isPublished', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['url', 'caption', 'order', 'isPublished', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.url is string &&
+        data.url.size() >= 1 &&
+        data.url.size() <= 750000 &&
+        data.caption is string &&
+        data.caption.size() <= 200 &&
+        data.order is number &&
+        data.order >= 0 &&
+        data.order <= 100000 &&
+        data.isPublished is bool &&
+        data.createdBy is string &&
+        isValidId(data.createdBy) &&
+        data.createdBy == request.auth.uid &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
     // --- SITE CONTENT VALIDATION BLUEPRINT ---
     function isValidSiteContent(data) {
       return data.keys().hasAll(['translations', 'constants', 'updatedBy', 'createdAt', 'updatedAt']) &&
@@ -70,9 +90,30 @@ service cloud.firestore {
         data.constants.CONTACTS.size() <= 20 &&
         (data.constants.CONTACTS.size() == 0 || data.constants.CONTACTS[0] is map) &&
         data.constants.PI_PHONE is map &&
+        (!('image' in data.constants.PI_PHONE) || (data.constants.PI_PHONE.image is string && data.constants.PI_PHONE.image.size() <= 300000)) &&
         data.constants.PI_PHONE.features is list &&
         data.constants.PI_PHONE.features.size() <= 20 &&
-        (data.constants.PI_PHONE.features.size() == 0 || data.constants.PI_PHONE.features[0] is map);
+        (data.constants.PI_PHONE.features.size() == 0 || data.constants.PI_PHONE.features[0] is map) &&
+        (!('securityPillars' in data.constants.PI_PHONE) || (
+          data.constants.PI_PHONE.securityPillars is list &&
+          data.constants.PI_PHONE.securityPillars.size() <= 20 &&
+          (data.constants.PI_PHONE.securityPillars.size() == 0 || data.constants.PI_PHONE.securityPillars[0] is map)
+        )) &&
+        (!('faqs' in data.constants.PI_PHONE) || (
+          data.constants.PI_PHONE.faqs is list &&
+          data.constants.PI_PHONE.faqs.size() <= 30 &&
+          (data.constants.PI_PHONE.faqs.size() == 0 || data.constants.PI_PHONE.faqs[0] is map)
+        )) &&
+        (!('installSteps' in data.constants.PI_PHONE) || (
+          data.constants.PI_PHONE.installSteps is list &&
+          data.constants.PI_PHONE.installSteps.size() <= 15 &&
+          (data.constants.PI_PHONE.installSteps.size() == 0 || data.constants.PI_PHONE.installSteps[0] is string)
+        )) &&
+        (!('supportLinks' in data.constants.PI_PHONE) || (
+          data.constants.PI_PHONE.supportLinks is list &&
+          data.constants.PI_PHONE.supportLinks.size() <= 15 &&
+          (data.constants.PI_PHONE.supportLinks.size() == 0 || data.constants.PI_PHONE.supportLinks[0] is map)
+        ));
     }
 
     // --- COLLECTION RULES ---
@@ -104,6 +145,28 @@ service cloud.firestore {
         incoming().updatedAt == request.time;
 
       allow delete: if false;
+    }
+
+    // Individual Pi Phone screenshot & media documents (unlimited count, per-doc 1MB ceiling)
+    match /pi_phone_images/{imageId} {
+      allow get: if isValidId(imageId) && (existing().isPublished == true || isAdmin());
+      allow list: if existing().isPublished == true || isAdmin();
+
+      allow create: if isAdmin() &&
+        isValidId(imageId) &&
+        isValidPiPhoneImage(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isAdmin() &&
+        isValidId(imageId) &&
+        isValidPiPhoneImage(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['url', 'caption', 'order', 'isPublished', 'updatedAt']) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+
+      allow delete: if isAdmin() && isValidId(imageId);
     }
 
     // Admin registry (read-only self or admin check; no client-side escalation)

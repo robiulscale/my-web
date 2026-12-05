@@ -29,8 +29,6 @@ import {
   Check,
   Copy,
   ExternalLink,
-  RefreshCw,
-  QrCode,
   Delete,
   Wifi,
   Signal,
@@ -40,6 +38,7 @@ import {
   MessageCircle,
   Send,
   Facebook,
+  ZoomIn,
 } from 'lucide-react';
 
 export interface PiPhoneFeature {
@@ -47,23 +46,83 @@ export interface PiPhoneFeature {
   description: string;
 }
 
+export interface PiPhoneSecurityPillar {
+  title: string;
+  detail: string;
+}
+
+export interface PiPhoneFaq {
+  q: string;
+  a: string;
+}
+
+export interface PiPhoneSupportLink {
+  platform: string;
+  label: string;
+  url: string;
+}
+
+export interface PiPhoneImageItem {
+  id: string;
+  url: string;
+  caption?: string;
+  order: number;
+  isPublished?: boolean;
+}
+
 export interface PiPhoneData {
   title: string;
   subtitle: string;
+  heroTitle?: string;
+  heroHighlight?: string;
   description: string;
   version: string;
   androidSupport: string;
   fileType: string;
   releaseDate: string;
+  specExtra?: string;
+  primaryCtaLabel?: string;
+  secondaryCtaLabel?: string;
+  mockupStatus?: string;
+  mockupCarrier?: string;
+  mockupBalance?: string;
   sha256: string;
   downloadUrl: string;
+  downloadButtonLabel?: string;
   githubUrl: string;
+  githubButtonLabel?: string;
+  playStoreBadge?: string;
   image?: string;
+  screenshotsLabel?: string;
+  screenshotsTitle?: string;
+  screenshotsSubtitle?: string;
+  featuresLabel?: string;
+  featuresHeading?: string;
+  featuresSubheading?: string;
   features: PiPhoneFeature[];
+  securityLabel?: string;
+  securityHeading?: string;
+  securitySubheading?: string;
+  securityPillars?: PiPhoneSecurityPillar[];
+  downloadLabel?: string;
+  downloadHeading?: string;
+  downloadSubheading?: string;
+  installGuideTitle?: string;
+  installSteps?: string[];
+  faqLabel?: string;
+  faqHeading?: string;
+  faqs?: PiPhoneFaq[];
+  footerDescription?: string;
+  supportHeading?: string;
+  supportLinks?: PiPhoneSupportLink[];
+  privacyPolicyText?: string;
+  termsText?: string;
+  footerCopyright?: string;
 }
 
 interface PiPhonePageProps {
   piPhoneData: PiPhoneData;
+  piPhoneImages?: PiPhoneImageItem[];
   onBackToPortfolio: () => void;
   onOpenGlobalMenu?: () => void;
 }
@@ -177,43 +236,76 @@ const KEYPAD_KEYS = [
 ];
 
 const SAMPLE_CONTACTS = [
-  { name: 'AmarIP Support', number: '09612000100', route: 'SIP' },
+  { name: 'SIP Support', number: '09612000100', route: 'SIP' },
   { name: 'Robiul Islam', number: '+8801862278763', route: 'SIM 1' },
   { name: 'Office PBX Ext 104', number: '104', route: 'SIP' },
 ];
 
-const QR_MATRIX: number[][] = [
-  [1,1,1,1,1,1,1,0,1,0,1,1,0,0,1,1,1,1,1,1,1],
-  [1,0,0,0,0,0,1,0,0,1,0,1,1,0,1,0,0,0,0,0,1],
-  [1,0,1,1,1,0,1,0,1,1,0,0,1,0,1,0,1,1,1,0,1],
-  [1,0,1,1,1,0,1,0,0,1,1,0,0,0,1,0,1,1,1,0,1],
-  [1,0,1,1,1,0,1,0,1,0,0,1,1,0,1,0,1,1,1,0,1],
-  [1,0,0,0,0,0,1,0,0,1,1,0,0,0,1,0,0,0,0,0,1],
-  [1,1,1,1,1,1,1,0,1,0,1,0,1,0,1,1,1,1,1,1,1],
-  [0,0,0,0,0,0,0,0,1,1,0,1,0,0,0,0,0,0,0,0,0],
-  [1,1,0,1,0,1,1,1,0,0,1,0,1,1,0,1,1,0,1,0,1],
-  [0,1,1,0,1,0,0,0,1,1,0,1,0,0,1,0,0,1,0,1,0],
-  [1,0,1,1,0,1,1,1,0,1,1,0,1,0,1,1,0,1,1,0,1],
-  [0,1,0,0,1,0,0,1,1,0,0,1,0,1,0,0,1,0,0,1,0],
-  [1,1,0,1,1,0,1,0,0,1,1,0,1,1,1,0,1,1,0,1,1],
-  [0,0,0,0,0,0,0,0,1,0,1,1,0,0,1,0,0,1,0,0,1],
-  [1,1,1,1,1,1,1,0,0,1,0,0,1,0,1,1,0,0,1,1,0],
-  [1,0,0,0,0,0,1,0,1,0,1,1,0,1,0,0,1,1,0,0,1],
-  [1,0,1,1,1,0,1,0,1,1,0,0,1,0,1,1,0,1,1,0,1],
-  [1,0,1,1,1,0,1,0,0,1,1,0,1,1,0,0,1,0,0,1,0],
-  [1,0,1,1,1,0,1,0,1,0,0,1,0,0,1,1,0,1,1,0,1],
-  [1,0,0,0,0,0,1,0,0,1,1,0,1,0,0,0,1,0,0,1,0],
-  [1,1,1,1,1,1,1,0,1,0,1,1,0,1,1,0,1,1,1,0,1],
+const FEATURE_ICONS = [PhoneCall, Radio, AudioLines, Disc, Search, Wallet];
+const SECURITY_ICONS = [KeyRound, ShieldCheck, Lock, UserCheck];
+
+const DEFAULT_SECURITY_PILLARS: PiPhoneSecurityPillar[] = [
+  {
+    title: 'Android Keystore Hardware Encryption',
+    detail:
+      'SIP passwords and TURN relay secrets are sealed with hardware-backed keys inside the device Trusted Execution Environment.',
+  },
+  {
+    title: 'allowBackup="false" Enforced',
+    detail:
+      'Manifest-level backup blocking prevents ADB extraction or unencrypted cloud snapshots of your VoIP configuration, credentials, and call logs.',
+  },
+  {
+    title: 'Zero Plaintext Password Storage',
+    detail:
+      'Secrets are encrypted before hitting SharedPreferences or Room storage and decrypted ephemerally in memory strictly for SIP REGISTER.',
+  },
+  {
+    title: 'User-Controlled Runtime Permissions',
+    detail:
+      'Phone, Contacts, Microphone, and Camera permissions are requested contextually only when you initiate a feature—never silently harvested.',
+  },
 ];
 
-const FEATURE_ICONS = [PhoneCall, Radio, AudioLines, Disc, Wallet, Search];
+const DEFAULT_INSTALL_STEPS: string[] = [
+  'Tap Download APK above to save the signed installer to your Android device.',
+  'When prompted, allow "Install unknown apps" in your browser or Files settings.',
+  'Open Pi Phone, add your SIP account (or skip), and optionally set it as Default Dialer.',
+];
+
+const DEFAULT_FAQS: PiPhoneFaq[] = [
+  {
+    q: 'What SIP providers are supported?',
+    a: 'Pi Phone works with any standards-compliant RFC 3261 server or VoIP carrier—including Asterisk, FreePBX, AmarIP, Twilio Elastic SIP, Linphone, FusionPBX, and custom enterprise PBXs over UDP, TCP, or TLS.',
+  },
+  {
+    q: 'Can I use it as my main phone dialer?',
+    a: 'Yes. Pi Phone implements Android ConnectionService and InCallService so you can set it as your Default Phone App to manage Dual-SIM cellular calls and SIP VoIP calls from one unified T9 dialer and call log.',
+  },
+  {
+    q: 'Can I record both SIM and SIP calls?',
+    a: 'Yes. Pi Phone supports automatic and on-demand call recording with a built-in recordings manager so you can play back or delete recordings directly on your device.',
+  },
+  {
+    q: 'Is my SIP password safe?',
+    a: 'Yes. All SIP passwords and TURN credentials are encrypted using Android Keystore hardware-backed keys, zero plaintext passwords are written to disk, and android:allowBackup="false" is enabled.',
+  },
+];
+
+const DEFAULT_SUPPORT_LINKS: PiPhoneSupportLink[] = [
+  { platform: 'Facebook', label: 'Facebook', url: 'https://www.facebook.com/robiul.scale' },
+  { platform: 'WhatsApp', label: 'WhatsApp', url: 'https://wa.me/8801862278763' },
+  { platform: 'Telegram', label: 'Telegram', url: 'https://t.me/robiulscale' },
+];
 
 export const PiPhonePage: React.FC<PiPhonePageProps> = ({
   piPhoneData,
+  piPhoneImages = [],
   onBackToPortfolio,
   onOpenGlobalMenu,
 }) => {
-  const [darkMode, setDarkMode] = useState(true);
+  // Default theme for Pi Phone page is Light Mode
+  const [darkMode, setDarkMode] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   // Interactive Web Console / Dialer Preview State
@@ -230,15 +322,10 @@ export const PiPhonePage: React.FC<PiPhonePageProps> = ({
     transfer: false,
   });
 
-  // Balance Portal Interactive Preview State
-  const [portalMode, setPortalMode] = useState<'webview' | 'json'>('webview');
-  const [balanceAmount, setBalanceAmount] = useState('482.50');
-  const [syncingBalance, setSyncingBalance] = useState(false);
-  const [lastSynced, setLastSynced] = useState('Just now');
-
   const [copiedSha, setCopiedSha] = useState(false);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [legalModal, setLegalModal] = useState<'privacy' | 'terms' | null>(null);
+  const [lightboxImage, setLightboxImage] = useState<PiPhoneImageItem | null>(null);
 
   useEffect(() => {
     if (phoneScreen !== 'incall' || controls.hold) return;
@@ -274,15 +361,6 @@ export const PiPhonePage: React.FC<PiPhonePageProps> = ({
     setControls((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
-  const handleSyncBalance = () => {
-    setSyncingBalance(true);
-    setTimeout(() => {
-      setSyncingBalance(false);
-      setLastSynced('Synced 1s ago');
-      setBalanceAmount((prev) => (prev === '482.50' ? '485.00' : '482.50'));
-    }, 550);
-  };
-
   const handleCopySha = async () => {
     try {
       await navigator.clipboard.writeText(piPhoneData.sha256 || '');
@@ -300,58 +378,47 @@ export const PiPhonePage: React.FC<PiPhonePageProps> = ({
   const pageBg = darkMode ? 'bg-[#060B16] text-slate-100' : 'bg-[#F4F7FB] text-slate-900';
   const glassCard = darkMode
     ? 'bg-[#0B1324]/75 backdrop-blur-2xl border border-white/[0.12] shadow-[0_20px_50px_-15px_rgba(0,0,0,0.65)]'
-    : 'bg-white/85 backdrop-blur-2xl border border-slate-200/90 shadow-[0_16px_40px_-15px_rgba(15,23,42,0.08)]';
+    : 'bg-white/90 backdrop-blur-2xl border border-slate-200/90 shadow-[0_16px_40px_-15px_rgba(15,23,42,0.08)]';
   const subtleSurface = darkMode
     ? 'bg-white/[0.04] border border-white/[0.10]'
     : 'bg-slate-100/80 border border-slate-200/80';
   const mutedText = darkMode ? 'text-slate-400' : 'text-slate-600';
   const headingText = darkMode ? 'text-white' : 'text-slate-950';
 
-  const securityPillars = [
-    {
-      icon: KeyRound,
-      title: 'Android Keystore Hardware Encryption',
-      detail:
-        'SIP passwords, TURN relay secrets, and Balance Portal credentials are sealed with hardware-backed keys inside the device Trusted Execution Environment.',
-    },
-    {
-      icon: ShieldCheck,
-      title: 'allowBackup="false" Enforced',
-      detail:
-        'Manifest-level backup blocking prevents ADB extraction or unencrypted cloud snapshots of your VoIP configuration, credentials, and call logs.',
-    },
-    {
-      icon: Lock,
-      title: 'Zero Plaintext Password Storage',
-      detail:
-        'Secrets are encrypted before hitting SharedPreferences or Room storage and decrypted ephemerally in memory strictly for SIP REGISTER and portal auth.',
-    },
-    {
-      icon: UserCheck,
-      title: 'User-Controlled Runtime Permissions',
-      detail:
-        'Phone, Contacts, Microphone, and Camera permissions are requested contextually only when you initiate a feature—never silently harvested.',
-    },
+  const securityPillars = piPhoneData.securityPillars ?? DEFAULT_SECURITY_PILLARS;
+
+  const installSteps = piPhoneData.installSteps ?? DEFAULT_INSTALL_STEPS;
+
+  const faqs = piPhoneData.faqs ?? DEFAULT_FAQS;
+
+  const supportLinks =
+    piPhoneData.supportLinks !== undefined
+      ? piPhoneData.supportLinks
+      : DEFAULT_SUPPORT_LINKS;
+
+  const renderSupportIcon = (platform: string) => {
+    const p = (platform || '').toLowerCase();
+    if (p.includes('facebook')) return <Facebook className="w-3.5 h-3.5" />;
+    if (p.includes('whatsapp')) return <MessageCircle className="w-3.5 h-3.5" />;
+    if (p.includes('telegram')) return <Send className="w-3.5 h-3.5" />;
+    return <Globe className="w-3.5 h-3.5" />;
+  };
+
+  const navLinks = [
+    ...(piPhoneImages.length > 0 ? [{ id: 'screenshots', label: 'Screenshots' }] : []),
+    { id: 'features', label: 'Features' },
+    { id: 'security', label: 'Security' },
+    { id: 'download', label: 'Download' },
+    { id: 'faq', label: 'FAQ' },
   ];
 
-  const faqs = [
-    {
-      q: 'What SIP providers are supported?',
-      a: 'Pi Phone works with any standards-compliant RFC 3261 server or VoIP carrier—including Asterisk, FreePBX, AmarIP, Twilio Elastic SIP, Linphone, FusionPBX, and custom enterprise PBXs over UDP, TCP, or TLS.',
-    },
-    {
-      q: 'Can I use it as my main phone dialer?',
-      a: 'Yes. Pi Phone implements Android ConnectionService and InCallService so you can set it as your Default Phone App to manage Dual-SIM cellular calls and SIP VoIP calls from one unified T9 dialer and call log.',
-    },
-    {
-      q: 'How does Balance Auto-Sync work?',
-      a: 'Configure either your VoIP provider’s WebView Portal (such as AmarIP) or a JSON Balance API endpoint once. Pi Phone stores your portal login inside Android Keystore and fetches your latest BDT/credit balance directly onto your Dialer and Accounts cards.',
-    },
-    {
-      q: 'Is my SIP password safe?',
-      a: 'Yes. All SIP passwords, TURN credentials, and portal logins are encrypted using Android Keystore hardware-backed keys, zero plaintext passwords are written to disk, and android:allowBackup="false" is enabled.',
-    },
-  ];
+  const privacyText =
+    piPhoneData.privacyPolicyText ||
+    'Pi Phone processes all Dual-SIM calls, SIP VoIP registrations, call recordings, and contact lookups directly on your Android device.\n\nYour SIP passwords and TURN credentials are encrypted locally using Android Keystore hardware-backed keys, with android:allowBackup="false" enforced. Pi Phone never uploads your credentials or call recordings to third-party servers.\n\nRuntime permissions (Phone, Contacts, Microphone, Camera) are requested strictly when you use the corresponding calling feature.';
+
+  const termsText =
+    piPhoneData.termsText ||
+    'Pi Phone is provided for lawful personal and business telecommunications over native cellular networks and user-configured RFC 3261 SIP providers.\n\nYou are responsible for compliance with local call recording consent laws and the terms of service of your mobile carrier or VoIP provider (such as AmarIP, Twilio, or private Asterisk/FreePBX instances).';
 
   return (
     <div
@@ -405,7 +472,19 @@ export const PiPhonePage: React.FC<PiPhonePageProps> = ({
               }}
               className="flex items-center gap-2.5 whitespace-nowrap shrink-0 group"
             >
-              <PiPhoneIconSvg size={34} className="rounded-lg shadow-md transition-transform duration-200 group-hover:scale-105" />
+              {piPhoneData.image ? (
+                <img
+                  src={piPhoneData.image}
+                  alt={piPhoneData.title || 'Pi Phone'}
+                  referrerPolicy="no-referrer"
+                  className="w-[34px] h-[34px] rounded-lg object-cover shadow-md transition-transform duration-200 group-hover:scale-105"
+                />
+              ) : (
+                <PiPhoneIconSvg
+                  size={34}
+                  className="rounded-lg shadow-md transition-transform duration-200 group-hover:scale-105"
+                />
+              )}
               <span className={`text-lg font-bold tracking-tight ${headingText}`}>
                 {piPhoneData.title || 'Pi Phone'}
               </span>
@@ -414,17 +493,11 @@ export const PiPhonePage: React.FC<PiPhonePageProps> = ({
 
           {/* Center: Web Navigation Links */}
           <nav className="hidden lg:flex items-center gap-7 text-sm font-medium">
-            {[
-              { id: 'features', label: 'Features' },
-              { id: 'security', label: 'Security' },
-              { id: 'balance-portal', label: 'Balance Portal' },
-              { id: 'download', label: 'Download' },
-              { id: 'faq', label: 'FAQ' },
-            ].map((item) => (
+            {navLinks.map((item) => (
               <button
                 key={item.id}
                 onClick={() => scrollToId(item.id)}
-                className={`whitespace-nowrap shrink-0 py-1 border-b-2 border-transparent hover:border-cyan-400 transition-colors cursor-pointer ${
+                className={`whitespace-nowrap shrink-0 py-1 border-b-2 border-transparent hover:border-cyan-500 transition-colors cursor-pointer ${
                   darkMode ? 'text-slate-300 hover:text-white' : 'text-slate-600 hover:text-slate-950'
                 }`}
               >
@@ -492,13 +565,7 @@ export const PiPhonePage: React.FC<PiPhonePageProps> = ({
               darkMode ? 'bg-[#0B1324]/95 border-white/10' : 'bg-white/95 border-slate-200'
             }`}
           >
-            {[
-              { id: 'features', label: 'Features' },
-              { id: 'security', label: 'Security' },
-              { id: 'balance-portal', label: 'Balance Portal' },
-              { id: 'download', label: 'Download' },
-              { id: 'faq', label: 'FAQ' },
-            ].map((item) => (
+            {navLinks.map((item) => (
               <button
                 key={item.id}
                 onClick={() => scrollToId(item.id)}
@@ -562,9 +629,9 @@ export const PiPhonePage: React.FC<PiPhonePageProps> = ({
               className={`font-bold tracking-tight leading-[1.08] max-w-2xl ${headingText}`}
               style={{ fontSize: 'clamp(2.25rem, 4.2vw, 3.75rem)', textWrap: 'balance' }}
             >
-              One Dialer. Every Call —{' '}
-              <span className="bg-gradient-to-r from-cyan-400 via-teal-300 to-emerald-400 bg-clip-text text-transparent">
-                SIM &amp; SIP VoIP Unified.
+              {piPhoneData.heroTitle ?? 'One Dialer. Every Call —'}{' '}
+              <span className="bg-gradient-to-r from-cyan-500 via-teal-500 to-emerald-500 bg-clip-text text-transparent">
+                {piPhoneData.heroHighlight ?? 'SIM & SIP VoIP Unified.'}
               </span>
             </h1>
 
@@ -579,10 +646,12 @@ export const PiPhonePage: React.FC<PiPhonePageProps> = ({
               </span>
               <span aria-hidden="true">·</span>
               <span>{piPhoneData.androidSupport || 'Android 7.0+ (API 24+)'}</span>
-              <span aria-hidden="true">·</span>
-              <span>RFC 3261 + Opus HD</span>
-              <span aria-hidden="true">·</span>
-              <span>Android Keystore Encrypted</span>
+              {(piPhoneData.specExtra ?? 'RFC 3261 + Opus HD · Android Keystore Encrypted') && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span>{piPhoneData.specExtra ?? 'RFC 3261 + Opus HD · Android Keystore Encrypted'}</span>
+                </>
+              )}
             </div>
 
             {/* Hero CTAs */}
@@ -592,7 +661,7 @@ export const PiPhonePage: React.FC<PiPhonePageProps> = ({
                 className="inline-flex items-center gap-2.5 px-6 py-3.5 rounded-xl text-sm font-bold text-slate-950 bg-gradient-to-r from-cyan-400 to-emerald-400 hover:from-cyan-300 hover:to-emerald-300 shadow-[0_12px_32px_-8px_rgba(6,182,212,0.55)] transition-all cursor-pointer active:scale-[0.98]"
               >
                 <Download className="w-4 h-4" />
-                <span>Download Pi Phone APK</span>
+                <span>{piPhoneData.primaryCtaLabel || 'Download Pi Phone APK'}</span>
               </button>
               <button
                 onClick={() => scrollToId('features')}
@@ -602,7 +671,7 @@ export const PiPhonePage: React.FC<PiPhonePageProps> = ({
                     : 'border-slate-300 text-slate-800 hover:bg-slate-100'
                 }`}
               >
-                <span>Explore Features</span>
+                <span>{piPhoneData.secondaryCtaLabel || 'Explore Features'}</span>
               </button>
             </div>
           </div>
@@ -615,7 +684,7 @@ export const PiPhonePage: React.FC<PiPhonePageProps> = ({
                 aria-hidden="true"
               />
 
-              <div className="relative rounded-[42px] p-2.5 bg-[#0A101E] border border-white/15 shadow-[0_30px_70px_-15px_rgba(0,0,0,0.85)]">
+              <div className="relative rounded-[42px] p-2.5 bg-[#0A101E] border border-white/15 shadow-[0_30px_70px_-15px_rgba(0,0,0,0.65)]">
                 <div className="rounded-[34px] bg-gradient-to-b from-[#0D172B] via-[#091020] to-[#060B16] text-white overflow-hidden border border-white/10">
                   {/* Status Bar */}
                   <div className="px-6 pt-3 pb-2 flex items-center justify-between text-[11px] font-jetbrains text-slate-300">
@@ -631,24 +700,34 @@ export const PiPhonePage: React.FC<PiPhonePageProps> = ({
                   {/* App Header inside Mockup */}
                   <div className="px-4 pt-2 pb-3 flex items-center justify-between gap-2 border-b border-white/[0.08]">
                     <div className="flex items-center gap-2 min-w-0">
-                      <PiPhoneIconSvg size={26} className="rounded-md shrink-0" />
+                      {piPhoneData.image ? (
+                        <img
+                          src={piPhoneData.image}
+                          alt=""
+                          referrerPolicy="no-referrer"
+                          className="w-[26px] h-[26px] rounded-md object-cover shrink-0"
+                        />
+                      ) : (
+                        <PiPhoneIconSvg size={26} className="rounded-md shrink-0" />
+                      )}
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
                           <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
-                          <span className="text-[11px] font-semibold text-emerald-300 truncate">Registered</span>
+                          <span className="text-[11px] font-semibold text-emerald-300 truncate">
+                            {piPhoneData.mockupStatus || 'Registered'}
+                          </span>
                         </div>
-                        <p className="text-[10px] font-jetbrains text-slate-400 truncate">TLS :5061 · AmarIP</p>
+                        <p className="text-[10px] font-jetbrains text-slate-400 truncate">
+                          {piPhoneData.mockupCarrier || 'TLS :5061 · VoIP Active'}
+                        </p>
                       </div>
                     </div>
 
-                    <button
-                      onClick={handleSyncBalance}
-                      className="px-2.5 py-1 rounded-full bg-cyan-500/15 border border-cyan-400/30 text-[11px] font-jetbrains font-medium text-cyan-200 flex items-center gap-1.5 shrink-0 hover:bg-cyan-500/25 transition-colors cursor-pointer tabular-nums"
-                      title="Tap to refresh synced balance"
-                    >
-                      <span>BDT {balanceAmount}</span>
-                      <RefreshCw className={`w-2.5 h-2.5 ${syncingBalance ? 'animate-spin' : ''}`} />
-                    </button>
+                    {(piPhoneData.mockupBalance ?? 'HD Opus') && (
+                      <span className="px-2.5 py-1 rounded-full bg-cyan-500/15 border border-cyan-400/30 text-[11px] font-jetbrains font-medium text-cyan-200 shrink-0">
+                        {piPhoneData.mockupBalance ?? 'HD Opus'}
+                      </span>
+                    )}
                   </div>
 
                   {/* Mode Switcher */}
@@ -743,7 +822,7 @@ export const PiPhonePage: React.FC<PiPhonePageProps> = ({
                           {controls.hold ? 'CALL ON HOLD' : 'ENCRYPTED TLS · OPUS 48kHz'}
                         </span>
                         <h3 className="text-base font-bold text-white">
-                          {matchedContact ? matchedContact.name : dialInput || 'AmarIP Support'}
+                          {matchedContact ? matchedContact.name : dialInput || 'SIP Support'}
                         </h3>
                         <p className="text-xs font-jetbrains text-slate-300 tabular-nums">
                           {formatDuration(callSeconds)} · {callMode}
@@ -795,6 +874,60 @@ export const PiPhonePage: React.FC<PiPhonePageProps> = ({
           </div>
         </section>
 
+        {/* APP SCREENSHOTS GALLERY (#screenshots) — Unlimited Live Uploads from Firebase */}
+        {piPhoneImages.length > 0 && (
+          <section id="screenshots" className="py-16 md:py-20 scroll-mt-20">
+            <div className="max-w-2xl mb-10 space-y-2.5">
+              <span
+                className={`text-xs font-jetbrains font-semibold tracking-wider uppercase ${
+                  darkMode ? 'text-cyan-400' : 'text-cyan-700'
+                }`}
+              >
+                {piPhoneData.screenshotsLabel || 'App Preview'}
+              </span>
+              <h2
+                className={`text-3xl sm:text-4xl font-bold tracking-tight ${headingText}`}
+                style={{ textWrap: 'balance' }}
+              >
+                {piPhoneData.screenshotsTitle || 'Inside Pi Phone'}
+              </h2>
+              <p className={`text-base leading-relaxed ${mutedText}`}>
+                {piPhoneData.screenshotsSubtitle ||
+                  'Explore the Liquid Glass dialer, active call HUD, and multi-account SIP screens.'}
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+              {piPhoneImages.map((img) => (
+                <div
+                  key={img.id}
+                  onClick={() => setLightboxImage(img)}
+                  className={`group rounded-2xl overflow-hidden cursor-pointer transition-transform duration-200 hover:-translate-y-1 ${glassCard}`}
+                >
+                  <div className="aspect-[16/10] w-full overflow-hidden relative bg-slate-950/10">
+                    <img
+                      src={img.url}
+                      alt={img.caption || piPhoneData.title || 'Pi Phone Screenshot'}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                    />
+                    <div className="absolute inset-0 bg-black/35 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                      <span className="p-2.5 rounded-full bg-white/90 text-slate-900 shadow-lg">
+                        <ZoomIn className="w-5 h-5" />
+                      </span>
+                    </div>
+                  </div>
+                  {img.caption && (
+                    <div className="px-5 py-3.5">
+                      <p className={`text-sm font-medium ${headingText}`}>{img.caption}</p>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
         {/* FEATURES GRID (#features) — Dynamic from Firebase */}
         <section id="features" className="py-16 md:py-24 scroll-mt-20">
           <div className="max-w-2xl mb-12 space-y-3">
@@ -803,17 +936,17 @@ export const PiPhonePage: React.FC<PiPhonePageProps> = ({
                 darkMode ? 'text-cyan-400' : 'text-cyan-700'
               }`}
             >
-              Core Capabilities
+              {piPhoneData.featuresLabel || 'Core Capabilities'}
             </span>
             <h2
               className={`text-3xl sm:text-4xl font-bold tracking-tight ${headingText}`}
               style={{ textWrap: 'balance' }}
             >
-              Built for carrier-grade SIP VoIP and everyday Dual-SIM calling.
+              {piPhoneData.featuresHeading || 'Built for carrier-grade SIP VoIP and everyday Dual-SIM calling.'}
             </h2>
             <p className={`text-base leading-relaxed ${mutedText}`}>
-              No clunky legacy softphone menus. Every calling protocol, codec, and account tool lives inside a fast
-              Liquid Glass dialer engineered specifically for modern Android.
+              {piPhoneData.featuresSubheading ||
+                'No clunky legacy softphone menus. Every calling protocol, codec, and account tool lives inside a fast Liquid Glass dialer engineered specifically for modern Android.'}
             </p>
           </div>
 
@@ -826,7 +959,13 @@ export const PiPhonePage: React.FC<PiPhonePageProps> = ({
                   className={`rounded-2xl p-6 sm:p-7 transition-transform duration-200 hover:-translate-y-1 flex flex-col justify-between gap-5 ${glassCard}`}
                 >
                   <div className="space-y-4">
-                    <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-cyan-500/20 to-emerald-500/10 text-cyan-400 border border-white/10 flex items-center justify-center">
+                    <div
+                      className={`w-11 h-11 rounded-xl flex items-center justify-center ${
+                        darkMode
+                          ? 'bg-gradient-to-br from-cyan-500/20 to-emerald-500/10 text-cyan-400 border border-white/10'
+                          : 'bg-cyan-50 text-cyan-700 border border-cyan-200'
+                      }`}
+                    >
                       <Icon className="w-5 h-5" />
                     </div>
                     <h3 className={`text-lg font-bold tracking-tight ${headingText}`}>{feat.title}</h3>
@@ -838,118 +977,6 @@ export const PiPhonePage: React.FC<PiPhonePageProps> = ({
           </div>
         </section>
 
-        {/* EMBEDDED BALANCE PORTAL & AUTO-SYNC (#balance-portal) */}
-        <section id="balance-portal" className="py-16 md:py-20 scroll-mt-20">
-          <div className={`rounded-3xl p-6 sm:p-10 lg:p-12 grid lg:grid-cols-12 gap-10 items-center ${glassCard}`}>
-            <div className="lg:col-span-6 space-y-5">
-              <span
-                className={`text-xs font-jetbrains font-semibold tracking-wider uppercase ${
-                  darkMode ? 'text-emerald-400' : 'text-emerald-700'
-                }`}
-              >
-                Balance Portal &amp; Auto-Sync
-              </span>
-              <h2
-                className={`text-2xl sm:text-3xl font-bold tracking-tight ${headingText}`}
-                style={{ textWrap: 'balance' }}
-              >
-                Check VoIP minutes and BDT balance without leaving your dialer.
-              </h2>
-              <p className={`text-sm sm:text-base leading-relaxed ${mutedText}`}>
-                Connect AmarIP or any custom VoIP billing portal through Pi Phone’s embedded WebView Portal or direct
-                JSON Balance API. Your encrypted login refreshes your live balance onto both the Dialer header and
-                SIP Accounts cards automatically.
-              </p>
-
-              <div className={`inline-flex p-1 rounded-xl ${subtleSurface}`}>
-                <button
-                  onClick={() => setPortalMode('webview')}
-                  className={`px-4 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                    portalMode === 'webview'
-                      ? 'bg-gradient-to-r from-cyan-400 to-emerald-400 text-slate-950'
-                      : mutedText
-                  }`}
-                >
-                  WebView Portal (AmarIP)
-                </button>
-                <button
-                  onClick={() => setPortalMode('json')}
-                  className={`px-4 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                    portalMode === 'json'
-                      ? 'bg-gradient-to-r from-cyan-400 to-emerald-400 text-slate-950'
-                      : mutedText
-                  }`}
-                >
-                  JSON Balance API
-                </button>
-              </div>
-            </div>
-
-            <div className="lg:col-span-6">
-              <div className={`rounded-2xl p-5 sm:p-6 space-y-4 ${subtleSurface}`}>
-                <div className="flex items-center justify-between gap-4">
-                  <div>
-                    <p className={`text-xs font-jetbrains ${mutedText}`}>
-                      {portalMode === 'webview'
-                        ? 'Embedded WebView · portal.amarip.example'
-                        : 'GET /api/v1/balance · Bearer Token'}
-                    </p>
-                    <p className={`text-2xl sm:text-3xl font-jetbrains font-bold tabular-nums mt-1 ${headingText}`}>
-                      BDT {balanceAmount}
-                    </p>
-                  </div>
-                  <button
-                    onClick={handleSyncBalance}
-                    className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition-colors cursor-pointer ${
-                      darkMode
-                        ? 'bg-cyan-500/15 text-cyan-300 border border-cyan-400/30 hover:bg-cyan-500/25'
-                        : 'bg-cyan-50 text-cyan-800 border border-cyan-200 hover:bg-cyan-100'
-                    }`}
-                  >
-                    <RefreshCw className={`w-3.5 h-3.5 ${syncingBalance ? 'animate-spin' : ''}`} />
-                    <span>Sync Now</span>
-                  </button>
-                </div>
-
-                {portalMode === 'webview' ? (
-                  <div
-                    className={`rounded-xl p-4 font-jetbrains text-xs space-y-2 ${
-                      darkMode ? 'bg-[#060B16]/80 text-slate-300' : 'bg-white text-slate-700 border border-slate-200'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span>Account Status</span>
-                      <span className="text-emerald-400 font-semibold">Active · Auto-Login Encrypted</span>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span>SIP Trunk</span>
-                      <span>AmarIP TLS (:5061)</span>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span>Last Sync</span>
-                      <span className="tabular-nums">{lastSynced}</span>
-                    </div>
-                  </div>
-                ) : (
-                  <pre
-                    className={`rounded-xl p-4 font-jetbrains text-xs overflow-x-auto leading-relaxed ${
-                      darkMode ? 'bg-[#060B16]/90 text-cyan-300' : 'bg-slate-900 text-cyan-300'
-                    }`}
-                  >
-{`{
-  "account": "sip:robiul@amarip.net",
-  "currency": "BDT",
-  "balance": ${balanceAmount},
-  "status": "registered",
-  "synced": "${lastSynced}"
-}`}
-                  </pre>
-                )}
-              </div>
-            </div>
-          </div>
-        </section>
-
         {/* SECURITY & PRIVACY SECTION (#security) */}
         <section id="security" className="py-16 md:py-24 scroll-mt-20">
           <div className="max-w-2xl mb-12 space-y-3">
@@ -958,26 +985,32 @@ export const PiPhonePage: React.FC<PiPhonePageProps> = ({
                 darkMode ? 'text-cyan-400' : 'text-cyan-700'
               }`}
             >
-              Security &amp; Privacy Architecture
+              {piPhoneData.securityLabel || 'Security & Privacy Architecture'}
             </span>
             <h2
               className={`text-3xl sm:text-4xl font-bold tracking-tight ${headingText}`}
               style={{ textWrap: 'balance' }}
             >
-              Hardware-backed encryption for every credential you store.
+              {piPhoneData.securityHeading || 'Hardware-backed encryption for every credential you store.'}
             </h2>
             <p className={`text-base leading-relaxed ${mutedText}`}>
-              VoIP accounts and call recordings belong strictly on your device. Pi Phone is built from the manifest up
-              to keep secrets out of plaintext files and cloud backups.
+              {piPhoneData.securitySubheading ||
+                'VoIP accounts and call recordings belong strictly on your device. Pi Phone is built from the manifest up to keep secrets out of plaintext files and cloud backups.'}
             </p>
           </div>
 
           <div className="grid sm:grid-cols-2 gap-6">
-            {securityPillars.map((item) => {
-              const Icon = item.icon;
+            {securityPillars.map((item, idx) => {
+              const Icon = SECURITY_ICONS[idx % SECURITY_ICONS.length];
               return (
-                <div key={item.title} className={`rounded-2xl p-6 flex items-start gap-4 ${glassCard}`}>
-                  <div className="w-11 h-11 rounded-xl bg-emerald-500/15 border border-emerald-400/25 text-emerald-400 flex items-center justify-center shrink-0">
+                <div key={`${item.title}-${idx}`} className={`rounded-2xl p-6 flex items-start gap-4 ${glassCard}`}>
+                  <div
+                    className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${
+                      darkMode
+                        ? 'bg-emerald-500/15 border border-emerald-400/25 text-emerald-400'
+                        : 'bg-emerald-50 border border-emerald-200 text-emerald-700'
+                    }`}
+                  >
                     <Icon className="w-5 h-5" />
                   </div>
                   <div className="space-y-1.5">
@@ -1001,14 +1034,14 @@ export const PiPhonePage: React.FC<PiPhonePageProps> = ({
                       darkMode ? 'text-cyan-400' : 'text-cyan-700'
                     }`}
                   >
-                    Official Android Release
+                    {piPhoneData.downloadLabel || 'Official Android Release'}
                   </span>
                   <h2 className={`text-3xl sm:text-4xl font-bold tracking-tight ${headingText}`}>
-                    Download {piPhoneData.title || 'Pi Phone'} for Android
+                    {piPhoneData.downloadHeading || `Download ${piPhoneData.title || 'Pi Phone'} for Android`}
                   </h2>
                   <p className={`text-sm sm:text-base leading-relaxed ${mutedText}`}>
-                    Install the signed APK directly on any Android 7.0+ smartphone. Verified SHA-256 checksum included
-                    below for integrity checks.
+                    {piPhoneData.downloadSubheading ||
+                      'Install the signed APK directly on any Android 7.0+ smartphone. Verified SHA-256 checksum included below for integrity checks.'}
                   </p>
                 </div>
 
@@ -1029,7 +1062,7 @@ export const PiPhonePage: React.FC<PiPhonePageProps> = ({
                   <div>
                     <span className={`block text-[11px] uppercase tracking-wider ${mutedText}`}>Package Type</span>
                     <span className={`text-sm font-bold flex items-center gap-1.5 ${headingText}`}>
-                      <FileCheck2 className="w-4 h-4 text-emerald-400" />
+                      <FileCheck2 className="w-4 h-4 text-emerald-500" />
                       {piPhoneData.fileType || 'Signed APK'}
                     </span>
                   </div>
@@ -1039,110 +1072,87 @@ export const PiPhonePage: React.FC<PiPhonePageProps> = ({
                       {piPhoneData.releaseDate || 'December 2026'}
                     </span>
                   </div>
-                  <div className="sm:col-span-2 pt-2 border-t border-white/10">
-                    <div className="flex items-center justify-between gap-2 mb-1">
-                      <span className={`text-[11px] uppercase tracking-wider ${mutedText}`}>SHA-256 Checksum</span>
-                      <button
-                        onClick={handleCopySha}
-                        className={`inline-flex items-center gap-1 text-[11px] font-semibold cursor-pointer ${
-                          darkMode ? 'text-cyan-300 hover:text-cyan-200' : 'text-cyan-700 hover:text-cyan-900'
-                        }`}
-                      >
-                        {copiedSha ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
-                        <span>{copiedSha ? 'Copied' : 'Copy'}</span>
-                      </button>
+                  {piPhoneData.sha256 && (
+                    <div
+                      className={`sm:col-span-2 pt-3 border-t ${
+                        darkMode ? 'border-white/10' : 'border-slate-200/80'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <span className={`text-[11px] uppercase tracking-wider ${mutedText}`}>SHA-256 Checksum</span>
+                        <button
+                          onClick={handleCopySha}
+                          className={`inline-flex items-center gap-1 text-[11px] font-semibold cursor-pointer ${
+                            darkMode ? 'text-cyan-300 hover:text-cyan-200' : 'text-cyan-700 hover:text-cyan-900'
+                          }`}
+                        >
+                          {copiedSha ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
+                          <span>{copiedSha ? 'Copied' : 'Copy'}</span>
+                        </button>
+                      </div>
+                      <code className={`block break-all text-[11px] ${darkMode ? 'text-slate-300' : 'text-slate-700'}`}>
+                        {piPhoneData.sha256}
+                      </code>
                     </div>
-                    <code className={`block break-all text-[11px] ${darkMode ? 'text-slate-300' : 'text-slate-700'}`}>
-                      {piPhoneData.sha256}
-                    </code>
-                  </div>
+                  )}
                 </div>
 
                 {/* Download Buttons */}
                 <div className="flex flex-wrap items-center gap-3.5">
-                  <a
-                    href={piPhoneData.downloadUrl || '#'}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-2.5 px-6 py-4 rounded-xl text-sm font-bold text-slate-950 bg-gradient-to-r from-cyan-400 to-emerald-400 hover:from-cyan-300 hover:to-emerald-300 shadow-[0_12px_32px_-8px_rgba(6,182,212,0.55)] transition-all active:scale-[0.98]"
-                  >
-                    <Download className="w-4 h-4" />
-                    <span>Download APK (Direct)</span>
-                  </a>
+                  {piPhoneData.downloadUrl && (
+                    <a
+                      href={piPhoneData.downloadUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-2.5 px-6 py-4 rounded-xl text-sm font-bold text-slate-950 bg-gradient-to-r from-cyan-400 to-emerald-400 hover:from-cyan-300 hover:to-emerald-300 shadow-[0_12px_32px_-8px_rgba(6,182,212,0.55)] transition-all active:scale-[0.98]"
+                    >
+                      <Download className="w-4 h-4" />
+                      <span>{piPhoneData.downloadButtonLabel || 'Download APK (Direct)'}</span>
+                    </a>
+                  )}
 
-                  <a
-                    href={piPhoneData.githubUrl || '#'}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={`inline-flex items-center gap-2 px-5 py-4 rounded-xl text-sm font-semibold border transition-colors ${
-                      darkMode
-                        ? 'border-white/15 text-slate-200 hover:bg-white/[0.06]'
-                        : 'border-slate-300 text-slate-800 hover:bg-slate-100'
-                    }`}
-                  >
-                    <span>GitHub Releases</span>
-                    <ExternalLink className="w-4 h-4" />
-                  </a>
+                  {piPhoneData.githubUrl && (
+                    <a
+                      href={piPhoneData.githubUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={`inline-flex items-center gap-2 px-5 py-4 rounded-xl text-sm font-semibold border transition-colors ${
+                        darkMode
+                          ? 'border-white/15 text-slate-200 hover:bg-white/[0.06]'
+                          : 'border-slate-300 text-slate-800 hover:bg-slate-100'
+                      }`}
+                    >
+                      <span>{piPhoneData.githubButtonLabel || 'GitHub Releases'}</span>
+                      <ExternalLink className="w-4 h-4" />
+                    </a>
+                  )}
 
-                  <span className={`inline-flex items-center gap-1.5 text-xs font-jetbrains px-3 py-2 ${mutedText}`}>
-                    <Smartphone className="w-3.5 h-3.5 text-emerald-400" />
-                    Google Play — Coming Soon
-                  </span>
+                  {(piPhoneData.playStoreBadge ?? 'Google Play — Coming Soon') && (
+                    <span className={`inline-flex items-center gap-1.5 text-xs font-jetbrains px-3 py-2 ${mutedText}`}>
+                      <Smartphone className="w-3.5 h-3.5 text-emerald-500" />
+                      {piPhoneData.playStoreBadge ?? 'Google Play — Coming Soon'}
+                    </span>
+                  )}
                 </div>
               </div>
 
-              {/* QR Code Card + 3-Step Install Guide */}
-              <div className="lg:col-span-5 space-y-6">
-                <div className={`rounded-2xl p-6 flex items-center gap-5 ${subtleSurface}`}>
-                  <div className="p-2.5 rounded-xl bg-white shrink-0 shadow-sm">
-                    <svg
-                      viewBox="0 0 21 21"
-                      width="92"
-                      height="92"
-                      shapeRendering="crispEdges"
-                      role="img"
-                      aria-label="QR Code to download Pi Phone APK"
-                    >
-                      <rect width="21" height="21" fill="#FFFFFF" />
-                      {QR_MATRIX.map((row, r) =>
-                        row.map((cell, c) =>
-                          cell === 1 ? <rect key={`${r}-${c}`} x={c} y={r} width="1" height="1" fill="#060B16" /> : null
-                        )
-                      )}
-                    </svg>
-                  </div>
-                  <div className="space-y-1.5">
-                    <div className="flex items-center gap-1.5 text-xs font-jetbrains font-semibold text-cyan-400">
-                      <QrCode className="w-3.5 h-3.5" />
-                      <span>Scan to Download</span>
-                    </div>
-                    <p className={`text-sm font-semibold ${headingText}`}>Get Pi Phone on your phone</p>
-                    <p className={`text-xs leading-relaxed ${mutedText}`}>
-                      Point your Android camera at this QR code to open the direct APK download on mobile.
-                    </p>
-                  </div>
-                </div>
-
-                <div className={`rounded-2xl p-6 space-y-4 ${subtleSurface}`}>
-                  <h3 className={`text-sm font-bold tracking-tight ${headingText}`}>How to Install on Android</h3>
-                  <ol className="space-y-3 text-sm">
-                    {[
-                      {
-                        step: '01',
-                        text: 'Tap Download APK above to save the signed installer to your Android device.',
-                      },
-                      {
-                        step: '02',
-                        text: 'When prompted, allow "Install unknown apps" in your browser or Files settings.',
-                      },
-                      {
-                        step: '03',
-                        text: 'Open Pi Phone, add your SIP account (or skip), and optionally set it as Default Dialer.',
-                      },
-                    ].map((s) => (
-                      <li key={s.step} className="flex items-start gap-3">
-                        <span className="font-jetbrains text-xs font-bold text-cyan-400 pt-0.5 shrink-0">{s.step}.</span>
-                        <span className={`text-xs sm:text-sm leading-relaxed ${mutedText}`}>{s.text}</span>
+              {/* 3-Step Install Guide */}
+              <div className="lg:col-span-5">
+                <div className={`rounded-2xl p-6 sm:p-7 space-y-5 ${subtleSurface}`}>
+                  <h3 className={`text-base font-bold tracking-tight ${headingText}`}>
+                    {piPhoneData.installGuideTitle || 'How to Install on Android'}
+                  </h3>
+                  <ol className="space-y-4 text-sm">
+                    {installSteps.map((stepText, idx) => (
+                      <li key={idx} className="flex items-start gap-3">
+                        <span
+                          className={`font-jetbrains text-xs font-bold pt-0.5 shrink-0 ${
+                            darkMode ? 'text-cyan-400' : 'text-cyan-700'
+                          }`}
+                        >
+                          {String(idx + 1).padStart(2, '0')}.
+                        </span>
+                        <span className={`text-xs sm:text-sm leading-relaxed ${mutedText}`}>{stepText}</span>
                       </li>
                     ))}
                   </ol>
@@ -1160,10 +1170,10 @@ export const PiPhonePage: React.FC<PiPhonePageProps> = ({
                 darkMode ? 'text-cyan-400' : 'text-cyan-700'
               }`}
             >
-              Frequently Asked Questions
+              {piPhoneData.faqLabel || 'Frequently Asked Questions'}
             </span>
             <h2 className={`text-3xl sm:text-4xl font-bold tracking-tight ${headingText}`}>
-              Common questions about Pi Phone
+              {piPhoneData.faqHeading || 'Common questions about Pi Phone'}
             </h2>
           </div>
 
@@ -1171,7 +1181,7 @@ export const PiPhonePage: React.FC<PiPhonePageProps> = ({
             {faqs.map((faq, idx) => {
               const isOpen = openFaq === idx;
               return (
-                <div key={faq.q} className={`rounded-2xl overflow-hidden ${glassCard}`}>
+                <div key={`${faq.q}-${idx}`} className={`rounded-2xl overflow-hidden ${glassCard}`}>
                   <button
                     onClick={() => setOpenFaq(isOpen ? null : idx)}
                     className="w-full px-6 py-5 text-left flex items-center justify-between gap-4 cursor-pointer"
@@ -1180,7 +1190,7 @@ export const PiPhonePage: React.FC<PiPhonePageProps> = ({
                     <span className={`text-sm sm:text-base font-semibold ${headingText}`}>{faq.q}</span>
                     <ChevronDown
                       className={`w-4 h-4 shrink-0 transition-transform duration-200 ${mutedText} ${
-                        isOpen ? 'rotate-180 text-cyan-400' : ''
+                        isOpen ? 'rotate-180 text-cyan-500' : ''
                       }`}
                     />
                   </button>
@@ -1210,50 +1220,44 @@ export const PiPhonePage: React.FC<PiPhonePageProps> = ({
           <div className="grid md:grid-cols-12 gap-8 items-start">
             <div className="md:col-span-5 space-y-3">
               <div className="flex items-center gap-2.5">
-                <PiPhoneIconSvg size={32} className="rounded-lg" />
+                {piPhoneData.image ? (
+                  <img
+                    src={piPhoneData.image}
+                    alt={piPhoneData.title || 'Pi Phone'}
+                    referrerPolicy="no-referrer"
+                    className="w-8 h-8 rounded-lg object-cover"
+                  />
+                ) : (
+                  <PiPhoneIconSvg size={32} className="rounded-lg" />
+                )}
                 <span className={`text-lg font-bold ${headingText}`}>{piPhoneData.title || 'Pi Phone'}</span>
               </div>
               <p className={`text-xs sm:text-sm leading-relaxed max-w-sm ${mutedText}`}>
-                Hybrid SIM &amp; SIP VoIP Smart Dialer for Android. Built for unified Dual-SIM calling, encrypted RFC
-                3261 SIP accounts, Opus HD audio, and live balance tracking.
+                {piPhoneData.footerDescription ||
+                  'Hybrid SIM & SIP VoIP Smart Dialer for Android. Built for unified Dual-SIM calling, encrypted RFC 3261 SIP accounts, Opus HD audio, and call recording.'}
               </p>
             </div>
 
             <div className="md:col-span-4 space-y-3">
               <h4 className={`text-xs font-jetbrains font-semibold uppercase tracking-wider ${headingText}`}>
-                Developer &amp; Support
+                {piPhoneData.supportHeading || 'Developer & Support'}
               </h4>
               <div className="flex flex-wrap gap-2.5">
-                <a
-                  href="https://www.facebook.com/robiul.scale"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium transition-colors ${subtleSurface} ${mutedText} hover:text-cyan-400`}
-                >
-                  <Facebook className="w-3.5 h-3.5" />
-                  <span>Facebook</span>
-                </a>
-                <a
-                  href="https://wa.me/8801862278763"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium transition-colors ${subtleSurface} ${mutedText} hover:text-emerald-400`}
-                >
-                  <MessageCircle className="w-3.5 h-3.5" />
-                  <span>WhatsApp</span>
-                </a>
-                <a
-                  href="https://t.me/robiulscale"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium transition-colors ${subtleSurface} ${mutedText} hover:text-cyan-400`}
-                >
-                  <Send className="w-3.5 h-3.5" />
-                  <span>Telegram</span>
-                </a>
+                {supportLinks.map((item, idx) => (
+                  <a
+                    key={`${item.label}-${idx}`}
+                    href={item.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium transition-colors ${subtleSurface} ${mutedText} hover:text-cyan-500`}
+                  >
+                    {renderSupportIcon(item.platform)}
+                    <span>{item.label}</span>
+                  </a>
+                ))}
                 <button
                   onClick={onBackToPortfolio}
-                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium transition-colors cursor-pointer ${subtleSurface} ${mutedText} hover:text-cyan-400`}
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium transition-colors cursor-pointer ${subtleSurface} ${mutedText} hover:text-cyan-500`}
                 >
                   <Globe className="w-3.5 h-3.5" />
                   <span>Developer Site</span>
@@ -1268,13 +1272,13 @@ export const PiPhonePage: React.FC<PiPhonePageProps> = ({
               <div className="flex flex-col items-start gap-2 text-xs">
                 <button
                   onClick={() => setLegalModal('privacy')}
-                  className={`hover:text-cyan-400 transition-colors cursor-pointer ${mutedText}`}
+                  className={`hover:text-cyan-500 transition-colors cursor-pointer ${mutedText}`}
                 >
                   Privacy Policy
                 </button>
                 <button
                   onClick={() => setLegalModal('terms')}
-                  className={`hover:text-cyan-400 transition-colors cursor-pointer ${mutedText}`}
+                  className={`hover:text-cyan-500 transition-colors cursor-pointer ${mutedText}`}
                 >
                   Terms of Use
                 </button>
@@ -1287,11 +1291,42 @@ export const PiPhonePage: React.FC<PiPhonePageProps> = ({
               darkMode ? 'border-white/[0.06] text-slate-500' : 'border-slate-200 text-slate-500'
             }`}
           >
-            <span>© {new Date().getFullYear()} Pi Phone by Robiul Islam. All rights reserved.</span>
-            <span className="font-jetbrains">v{piPhoneData.version || '1.0'} · Android 7.0+</span>
+            <span>
+              © {new Date().getFullYear()} {piPhoneData.footerCopyright || 'Pi Phone by Robiul Islam. All rights reserved.'}
+            </span>
+            <span className="font-jetbrains">
+              v{piPhoneData.version || '1.0'} · {piPhoneData.androidSupport || 'Android 7.0+'}
+            </span>
           </div>
         </div>
       </footer>
+
+      {/* Screenshot Lightbox */}
+      {lightboxImage && (
+        <div
+          className="fixed inset-0 z-[260] bg-black/90 backdrop-blur-sm flex items-center justify-center p-4 md:p-10"
+          onClick={() => setLightboxImage(null)}
+        >
+          <button
+            className="absolute top-6 right-6 p-3 text-white/70 hover:text-white transition-colors cursor-pointer"
+            onClick={() => setLightboxImage(null)}
+            aria-label="Close preview"
+          >
+            <CloseIcon className="w-7 h-7" />
+          </button>
+          <div className="max-w-5xl max-h-full flex flex-col items-center gap-3" onClick={(e) => e.stopPropagation()}>
+            <img
+              src={lightboxImage.url}
+              alt={lightboxImage.caption || 'Pi Phone Preview'}
+              referrerPolicy="no-referrer"
+              className="max-w-full max-h-[82vh] object-contain rounded-2xl shadow-2xl"
+            />
+            {lightboxImage.caption && (
+              <p className="text-sm font-medium text-white/90 text-center">{lightboxImage.caption}</p>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Privacy Policy & Terms Modals */}
       {legalModal && (
@@ -1313,41 +1348,16 @@ export const PiPhonePage: React.FC<PiPhonePageProps> = ({
               </h3>
               <button
                 onClick={() => setLegalModal(null)}
-                className={`p-1.5 rounded-lg cursor-pointer ${mutedText} hover:text-cyan-400`}
+                className={`p-1.5 rounded-lg cursor-pointer ${mutedText} hover:text-cyan-500`}
                 aria-label="Close modal"
               >
                 <CloseIcon className="w-5 h-5" />
               </button>
             </div>
 
-            {legalModal === 'privacy' ? (
-              <div className={`text-sm leading-relaxed space-y-3 ${mutedText}`}>
-                <p>
-                  Pi Phone processes all Dual-SIM calls, SIP VoIP registrations, call recordings, and contact lookups
-                  directly on your Android device.
-                </p>
-                <p>
-                  Your SIP passwords, TURN credentials, and Balance Portal logins are encrypted locally using Android
-                  Keystore hardware-backed keys, with <code>android:allowBackup=&quot;false&quot;</code> enforced. Pi
-                  Phone never uploads your credentials or call recordings to third-party servers.
-                </p>
-                <p>
-                  Runtime permissions (Phone, Contacts, Microphone, Camera) are requested strictly when you use the
-                  corresponding calling feature.
-                </p>
-              </div>
-            ) : (
-              <div className={`text-sm leading-relaxed space-y-3 ${mutedText}`}>
-                <p>
-                  Pi Phone is provided for lawful personal and business telecommunications over native cellular networks
-                  and user-configured RFC 3261 SIP providers.
-                </p>
-                <p>
-                  You are responsible for compliance with local call recording consent laws and the terms of service of
-                  your mobile carrier or VoIP provider (such as AmarIP, Twilio, or private Asterisk/FreePBX instances).
-                </p>
-              </div>
-            )}
+            <div className={`text-sm leading-relaxed space-y-3 whitespace-pre-line ${mutedText}`}>
+              {legalModal === 'privacy' ? privacyText : termsText}
+            </div>
 
             <div className="pt-2 flex justify-end">
               <button

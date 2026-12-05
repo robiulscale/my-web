@@ -292,15 +292,32 @@
     "PI_PHONE": {
       "title": "Pi Phone",
       "subtitle": "Hybrid SIM & SIP VoIP Smart Dialer",
-      "description": "Pi Phone combines native Android Dual-SIM calling with multi-account RFC 3261 SIP VoIP, HD Opus voice and video calls, automatic call recording, Android Keystore encryption, and live balance tracking inside a sleek Liquid Glass interface.",
+      "heroTitle": "One Dialer. Every Call —",
+      "heroHighlight": "SIM & SIP VoIP Unified.",
+      "description": "Pi Phone combines native Android Dual-SIM calling with multi-account RFC 3261 SIP VoIP, HD Opus voice and video calls, automatic call recording, and Android Keystore encryption inside a sleek Liquid Glass interface.",
       "version": "1.0",
       "androidSupport": "Android 7.0+ (API 24+)",
       "fileType": "Signed APK",
       "releaseDate": "December 2026",
+      "specExtra": "RFC 3261 + Opus HD · Android Keystore Encrypted",
+      "primaryCtaLabel": "Download Pi Phone APK",
+      "secondaryCtaLabel": "Explore Features",
+      "mockupStatus": "Registered",
+      "mockupCarrier": "TLS :5061 · VoIP Active",
+      "mockupBalance": "HD Opus",
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "downloadUrl": "https://github.com/robiulscale/pi-phone/releases/latest/download/PiPhone-v1.0-signed.apk",
+      "downloadButtonLabel": "Download APK (Direct)",
       "githubUrl": "https://github.com/robiulscale/pi-phone/releases",
+      "githubButtonLabel": "GitHub Releases",
+      "playStoreBadge": "Google Play — Coming Soon",
       "image": "",
+      "screenshotsLabel": "App Preview",
+      "screenshotsTitle": "Inside Pi Phone",
+      "screenshotsSubtitle": "Explore the Liquid Glass dialer, active call HUD, and multi-account SIP screens.",
+      "featuresLabel": "Core Capabilities",
+      "featuresHeading": "Built for carrier-grade SIP VoIP and everyday Dual-SIM calling.",
+      "featuresSubheading": "No clunky legacy softphone menus. Every calling protocol, codec, and account tool lives inside a fast Liquid Glass dialer engineered specifically for modern Android.",
       "features": [
         {
           "title": "Hybrid SIM + SIP Calling",
@@ -319,14 +336,74 @@
           "description": "Auto-record SIP & SIM calls with a built-in recordings manager to listen or delete anytime."
         },
         {
-          "title": "Embedded Balance Portal & Auto-Sync",
-          "description": "Integrated WebView Balance Portal (AmarIP & custom VoIP portals) plus JSON Balance API with encrypted auto-login and live Dialer sync."
+          "title": "Smart T9 Keypad & Call History",
+          "description": "Fast T9 contact search, per-contact call timeline, and smart missed-call notifications across SIM and SIP routes."
         },
         {
           "title": "Android Keystore Hardware Encryption",
-          "description": "Encrypted SIP passwords, TURN credentials, and portal logins with allowBackup=\"false\", zero plaintext storage, and user-controlled permissions."
+          "description": "Encrypted SIP passwords and TURN credentials with allowBackup=\"false\", zero plaintext storage, and user-controlled permissions."
         }
-      ]
+      ],
+      "securityLabel": "Security & Privacy Architecture",
+      "securityHeading": "Hardware-backed encryption for every credential you store.",
+      "securitySubheading": "VoIP accounts and call recordings belong strictly on your device. Pi Phone is built from the manifest up to keep secrets out of plaintext files and cloud backups.",
+      "securityPillars": [
+        {
+          "title": "Android Keystore Hardware Encryption",
+          "detail": "SIP passwords and TURN relay secrets are sealed with hardware-backed keys inside the device Trusted Execution Environment."
+        },
+        {
+          "title": "allowBackup=\"false\" Enforced",
+          "detail": "Manifest-level backup blocking prevents ADB extraction or unencrypted cloud snapshots of your VoIP configuration, credentials, and call logs."
+        },
+        {
+          "title": "Zero Plaintext Password Storage",
+          "detail": "Secrets are encrypted before hitting SharedPreferences or Room storage and decrypted ephemerally in memory strictly for SIP REGISTER."
+        },
+        {
+          "title": "User-Controlled Runtime Permissions",
+          "detail": "Phone, Contacts, Microphone, and Camera permissions are requested contextually only when you initiate a feature—never silently harvested."
+        }
+      ],
+      "downloadLabel": "Official Android Release",
+      "downloadHeading": "Download Pi Phone for Android",
+      "downloadSubheading": "Install the signed APK directly on any Android 7.0+ smartphone. Verified SHA-256 checksum included below for integrity checks.",
+      "installGuideTitle": "How to Install on Android",
+      "installSteps": [
+        "Tap Download APK above to save the signed installer to your Android device.",
+        "When prompted, allow \"Install unknown apps\" in your browser or Files settings.",
+        "Open Pi Phone, add your SIP account (or skip), and optionally set it as Default Dialer."
+      ],
+      "faqLabel": "Frequently Asked Questions",
+      "faqHeading": "Common questions about Pi Phone",
+      "faqs": [
+        {
+          "q": "What SIP providers are supported?",
+          "a": "Pi Phone works with any standards-compliant RFC 3261 server or VoIP carrier—including Asterisk, FreePBX, AmarIP, Twilio Elastic SIP, Linphone, FusionPBX, and custom enterprise PBXs over UDP, TCP, or TLS."
+        },
+        {
+          "q": "Can I use it as my main phone dialer?",
+          "a": "Yes. Pi Phone implements Android ConnectionService and InCallService so you can set it as your Default Phone App to manage Dual-SIM cellular calls and SIP VoIP calls from one unified T9 dialer and call log."
+        },
+        {
+          "q": "Can I record both SIM and SIP calls?",
+          "a": "Yes. Pi Phone supports automatic and on-demand call recording with a built-in recordings manager so you can play back or delete recordings directly on your device."
+        },
+        {
+          "q": "Is my SIP password safe?",
+          "a": "Yes. All SIP passwords and TURN credentials are encrypted using Android Keystore hardware-backed keys, zero plaintext passwords are written to disk, and android:allowBackup=\"false\" is enabled."
+        }
+      ],
+      "footerDescription": "Hybrid SIM & SIP VoIP Smart Dialer for Android. Built for unified Dual-SIM calling, encrypted RFC 3261 SIP accounts, Opus HD audio, and call recording.",
+      "supportHeading": "Developer & Support",
+      "supportLinks": [
+        { "platform": "Facebook", "label": "Facebook", "url": "https://www.facebook.com/robiul.scale" },
+        { "platform": "WhatsApp", "label": "WhatsApp", "url": "https://wa.me/8801862278763" },
+        { "platform": "Telegram", "label": "Telegram", "url": "https://t.me/robiulscale" }
+      ],
+      "privacyPolicyText": "Pi Phone processes all Dual-SIM calls, SIP VoIP registrations, call recordings, and contact lookups directly on your Android device.\n\nYour SIP passwords and TURN credentials are encrypted locally using Android Keystore hardware-backed keys, with android:allowBackup=\"false\" enforced. Pi Phone never uploads your credentials or call recordings to third-party servers.\n\nRuntime permissions (Phone, Contacts, Microphone, Camera) are requested strictly when you use the corresponding calling feature.",
+      "termsText": "Pi Phone is provided for lawful personal and business telecommunications over native cellular networks and user-configured RFC 3261 SIP providers.\n\nYou are responsible for compliance with local call recording consent laws and the terms of service of your mobile carrier or VoIP provider (such as AmarIP, Twilio, or private Asterisk/FreePBX instances).",
+      "footerCopyright": "Pi Phone by Robiul Islam. All rights reserved."
     },
     "SETTINGS": {
       "greetingBubble": "السلام عليكم",

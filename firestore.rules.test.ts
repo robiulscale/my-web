@@ -1,4 +1,4 @@
-// Security rules specification test cases for /site_content and /admins
+// Security rules specification test cases for /site_content, /pi_phone_images, and /admins
 // Mirrors the 12 adversarial payloads defined in security_spec.md.
 
 export const DIRTY_DOZEN_CASES = [
@@ -11,7 +11,7 @@ export const DIRTY_DOZEN_CASES = [
   { id: 7, name: 'Mutation of immutable createdAt on update', expected: 'PERMISSION_DENIED' },
   { id: 8, name: 'Missing required translations/constants keys', expected: 'PERMISSION_DENIED' },
   { id: 9, name: 'Write to non-main site_content doc or invalid ID', expected: 'PERMISSION_DENIED' },
-  { id: 10, name: 'Unauthenticated list query on /site_content', expected: 'PERMISSION_DENIED' },
-  { id: 11, name: 'Self-assigned admin creation in /admins/{uid}', expected: 'PERMISSION_DENIED' },
-  { id: 12, name: 'Cross-user read on /admins/{otherUid}', expected: 'PERMISSION_DENIED' },
+  { id: 10, name: 'Unauthenticated list query on /site_content or unpublished pi_phone_images', expected: 'PERMISSION_DENIED' },
+  { id: 11, name: 'Unauthorized or malformed write/delete on /pi_phone_images/{imageId}', expected: 'PERMISSION_DENIED' },
+  { id: 12, name: 'Self-assigned admin creation in /admins/{uid} or cross-user read', expected: 'PERMISSION_DENIED' },
 ] as const;

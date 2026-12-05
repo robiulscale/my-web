@@ -35,18 +35,23 @@ import {
   LANGUAGES,
   saveSiteContentToFirestore,
 } from './components/AdminPanel';
-import { PiPhonePage } from './components/PiPhonePage';
+import { PiPhonePage, type PiPhoneImageItem } from './components/PiPhonePage';
 import {
   auth,
   db,
   ADMIN_EMAIL,
   SITE_CONTENT_COLLECTION,
   SITE_CONTENT_DOC_ID,
+  PI_PHONE_IMAGES_COLLECTION,
   OperationType,
   handleFirestoreError,
+  collection,
   doc,
   getDoc,
   onSnapshot,
+  query,
+  where,
+  limit,
   onAuthStateChanged,
 } from './firebase';
 
@@ -107,6 +112,7 @@ const mergeWithDefaults = (remote: any) => {
 
 const App: React.FC = () => {
   const [siteData, setSiteData] = useState<any>(() => getDefaultSiteData());
+  const [piPhoneImages, setPiPhoneImages] = useState<PiPhoneImageItem[]>([]);
   const [currentPage, setCurrentPage] = useState<'portfolio' | 'pi-phone'>(() => {
     if (typeof window === 'undefined') return 'portfolio';
     const path = window.location.pathname.toLowerCase();
@@ -153,6 +159,40 @@ const App: React.FC = () => {
       },
       (error) => {
         handleFirestoreError(error, OperationType.GET, docPath);
+      }
+    );
+
+    return () => unsubscribe();
+  }, []);
+
+  // Real-time Firestore listener for unlimited Pi Phone screenshots/pictures
+  useEffect(() => {
+    const q = query(
+      collection(db, PI_PHONE_IMAGES_COLLECTION),
+      where('isPublished', '==', true),
+      limit(100)
+    );
+
+    const unsubscribe = onSnapshot(
+      q,
+      (snapshot) => {
+        const items: PiPhoneImageItem[] = snapshot.docs
+          .map((d) => {
+            const raw = d.data() as any;
+            return {
+              id: d.id,
+              url: String(raw.url ?? ''),
+              caption: String(raw.caption ?? ''),
+              order: Number(raw.order ?? 0),
+              isPublished: raw.isPublished !== false,
+            };
+          })
+          .filter((item) => Boolean(item.url))
+          .sort((a, b) => a.order - b.order);
+        setPiPhoneImages(items);
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.LIST, PI_PHONE_IMAGES_COLLECTION);
       }
     );
 
@@ -417,6 +457,7 @@ const App: React.FC = () => {
       {isAdminMode && isAdminLoggedIn && (
         <AdminDashboard
           siteData={siteData}
+          piPhoneImages={piPhoneImages}
           onSave={handleAdminSave}
           onClose={() => setIsAdminMode(false)}
           isDarkMode={isDarkMode}
@@ -510,6 +551,7 @@ const App: React.FC = () => {
         {globalMenuOverlay}
         <PiPhonePage
           piPhoneData={PI_PHONE}
+          piPhoneImages={piPhoneImages}
           onBackToPortfolio={() => scrollToSection('home')}
           onOpenGlobalMenu={() => setIsMenuOpen(true)}
         />

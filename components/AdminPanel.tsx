@@ -18,15 +18,19 @@ import {
   ADMIN_EMAIL,
   SITE_CONTENT_COLLECTION,
   SITE_CONTENT_DOC_ID,
+  PI_PHONE_IMAGES_COLLECTION,
   OperationType,
   handleFirestoreError,
   doc,
   getDoc,
   setDoc,
+  deleteDoc,
   serverTimestamp,
   signInWithPopup,
   signOut,
 } from '../firebase';
+import { PI_PHONE_DATA as DEFAULT_PI_PHONE } from '../constants';
+import type { PiPhoneImageItem } from './PiPhonePage';
 
 export const LANGUAGES = [
   { code: 'en', label: 'English' },
@@ -34,7 +38,7 @@ export const LANGUAGES = [
 ];
 
 // Compress uploaded image via canvas so it stays lightweight inside Firestore
-const compressImageFile = (file: File, maxWidth = 960, quality = 0.78): Promise<string> => {
+const compressImageFile = (file: File, maxWidth = 960, quality = 0.76): Promise<string> => {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(new Error('Failed to read image file'));
@@ -54,7 +58,10 @@ const compressImageFile = (file: File, maxWidth = 960, quality = 0.78): Promise<
           return;
         }
         ctx.drawImage(img, 0, 0, width, height);
-        const compressed = canvas.toDataURL('image/jpeg', quality);
+        let compressed = canvas.toDataURL('image/jpeg', quality);
+        if (compressed.length > 650000) {
+          compressed = canvas.toDataURL('image/jpeg', 0.56);
+        }
         resolve(compressed);
       };
       img.src = reader.result as string;
@@ -77,6 +84,41 @@ export async function saveSiteContentToFirestore(siteData: any): Promise<void> {
     const existingSnap = await getDoc(docRef);
     const existingData = existingSnap.exists() ? existingSnap.data() : null;
 
+    const rawPiPhone = siteData?.constants?.PI_PHONE || {};
+    const sanitizedPiPhone = {
+      ...DEFAULT_PI_PHONE,
+      ...rawPiPhone,
+      image: String(rawPiPhone.image ?? '').slice(0, 290000),
+      features: Array.isArray(rawPiPhone.features)
+        ? rawPiPhone.features.slice(0, 20).map((f: any) => ({
+            title: String(f?.title ?? ''),
+            description: String(f?.description ?? ''),
+          }))
+        : DEFAULT_PI_PHONE.features,
+      securityPillars: Array.isArray(rawPiPhone.securityPillars)
+        ? rawPiPhone.securityPillars.slice(0, 20).map((p: any) => ({
+            title: String(p?.title ?? ''),
+            detail: String(p?.detail ?? ''),
+          }))
+        : DEFAULT_PI_PHONE.securityPillars,
+      faqs: Array.isArray(rawPiPhone.faqs)
+        ? rawPiPhone.faqs.slice(0, 30).map((item: any) => ({
+            q: String(item?.q ?? ''),
+            a: String(item?.a ?? ''),
+          }))
+        : DEFAULT_PI_PHONE.faqs,
+      installSteps: Array.isArray(rawPiPhone.installSteps)
+        ? rawPiPhone.installSteps.slice(0, 15).map((s: any) => String(s ?? ''))
+        : DEFAULT_PI_PHONE.installSteps,
+      supportLinks: Array.isArray(rawPiPhone.supportLinks)
+        ? rawPiPhone.supportLinks.slice(0, 15).map((l: any) => ({
+            platform: String(l?.platform ?? 'Website'),
+            label: String(l?.label ?? ''),
+            url: String(l?.url ?? ''),
+          }))
+        : DEFAULT_PI_PHONE.supportLinks,
+    };
+
     const sanitizedConstants = {
       IMAGES: {
         profile: String(siteData?.constants?.IMAGES?.profile ?? '').slice(0, 390000),
@@ -98,12 +140,7 @@ export async function saveSiteContentToFirestore(siteData: any): Promise<void> {
       CONTACTS: Array.isArray(siteData?.constants?.CONTACTS)
         ? siteData.constants.CONTACTS.slice(0, 20)
         : [],
-      PI_PHONE: {
-        ...(siteData?.constants?.PI_PHONE || {}),
-        features: Array.isArray(siteData?.constants?.PI_PHONE?.features)
-          ? siteData.constants.PI_PHONE.features.slice(0, 20)
-          : [],
-      },
+      PI_PHONE: sanitizedPiPhone,
       SETTINGS: siteData?.constants?.SETTINGS || {
         greetingBubble: 'السلام عليكم',
         whatsappUrl: 'https://wa.me/8801862278763',
@@ -124,6 +161,74 @@ export async function saveSiteContentToFirestore(siteData: any): Promise<void> {
     await setDoc(docRef, payload);
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, docPath);
+  }
+}
+
+export async function addPiPhoneImagesToFirestore(
+  items: { url: string; caption?: string }[],
+  startOrder = 0
+): Promise<void> {
+  const user = auth.currentUser;
+  if (!user) throw new Error('You must be signed in as admin to upload images.');
+
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
+    if (!item.url) continue;
+    const imageId = `img_${Date.now()}_${i}_${Math.random().toString(36).slice(2, 7)}`;
+    const docPath = `${PI_PHONE_IMAGES_COLLECTION}/${imageId}`;
+    const docRef = doc(db, PI_PHONE_IMAGES_COLLECTION, imageId);
+    try {
+      await setDoc(docRef, {
+        url: String(item.url).slice(0, 740000),
+        caption: String(item.caption ?? '').slice(0, 200),
+        order: startOrder + i,
+        isPublished: true,
+        createdBy: user.uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, docPath);
+    }
+  }
+}
+
+export async function updatePiPhoneImageInFirestore(
+  imageId: string,
+  updates: { url?: string; caption?: string; order?: number }
+): Promise<void> {
+  const user = auth.currentUser;
+  if (!user) throw new Error('You must be signed in as admin to update images.');
+
+  const docPath = `${PI_PHONE_IMAGES_COLLECTION}/${imageId}`;
+  const docRef = doc(db, PI_PHONE_IMAGES_COLLECTION, imageId);
+  try {
+    const snap = await getDoc(docRef);
+    if (!snap.exists()) return;
+    const existingData = snap.data();
+    await setDoc(docRef, {
+      url: String(updates.url ?? existingData.url ?? '').slice(0, 740000),
+      caption: String(updates.caption ?? existingData.caption ?? '').slice(0, 200),
+      order: typeof updates.order === 'number' ? updates.order : Number(existingData.order ?? 0),
+      isPublished: existingData.isPublished !== false,
+      createdBy: existingData.createdBy,
+      createdAt: existingData.createdAt,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, docPath);
+  }
+}
+
+export async function deletePiPhoneImageFromFirestore(imageId: string): Promise<void> {
+  const user = auth.currentUser;
+  if (!user) throw new Error('You must be signed in as admin to delete images.');
+
+  const docPath = `${PI_PHONE_IMAGES_COLLECTION}/${imageId}`;
+  try {
+    await deleteDoc(doc(db, PI_PHONE_IMAGES_COLLECTION, imageId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, docPath);
   }
 }
 
@@ -227,18 +332,22 @@ type AdminTab = 'hero' | 'quotes' | 'about' | 'piPhone' | 'gallery' | 'social' |
 
 export const AdminDashboard: React.FC<{
   siteData: any;
+  piPhoneImages?: PiPhoneImageItem[];
   onSave: (data: any) => void;
   onClose: () => void;
   isDarkMode: boolean;
   setIsAdminLoggedIn: (val: boolean) => void;
   setIsAdminMode: (val: boolean) => void;
-}> = ({ siteData, onSave, onClose, isDarkMode, setIsAdminLoggedIn, setIsAdminMode }) => {
+}> = ({ siteData, piPhoneImages = [], onSave, onClose, isDarkMode, setIsAdminLoggedIn, setIsAdminMode }) => {
   const [data, setData] = useState<any>(() => JSON.parse(JSON.stringify(siteData)));
   const [activeTab, setActiveTab] = useState<AdminTab>('hero');
   const [selectedLang, setSelectedLang] = useState<string>('en');
   const [autoSync, setAutoSync] = useState(true);
   const [syncStatus, setSyncStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [syncError, setSyncError] = useState('');
+  const [uploadingShots, setUploadingShots] = useState(false);
+  const [newShotUrl, setNewShotUrl] = useState('');
+  const [newShotCaption, setNewShotCaption] = useState('');
   const isInitialMount = useRef(true);
 
   // Instant preview in parent state
@@ -390,6 +499,80 @@ export const AdminDashboard: React.FC<{
     }
   };
 
+  const handleBulkPiPhoneImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const fileList = e.target.files;
+    if (!fileList || fileList.length === 0) return;
+    setUploadingShots(true);
+    setSyncStatus('saving');
+    setSyncError('');
+    try {
+      const files = Array.from(fileList) as File[];
+      const compressedItems: { url: string; caption: string }[] = [];
+      for (const file of files) {
+        const base64 = await compressImageFile(file, 1080, 0.78);
+        compressedItems.push({ url: base64, caption: '' });
+      }
+      await addPiPhoneImagesToFirestore(compressedItems, piPhoneImages.length);
+      setSyncStatus('saved');
+    } catch (err: any) {
+      setSyncStatus('error');
+      setSyncError(err?.message || 'Multi-image upload failed');
+    } finally {
+      setUploadingShots(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleAddPiPhoneImageUrl = async () => {
+    const trimmed = newShotUrl.trim();
+    if (!trimmed) return;
+    setUploadingShots(true);
+    setSyncStatus('saving');
+    setSyncError('');
+    try {
+      await addPiPhoneImagesToFirestore(
+        [{ url: trimmed, caption: newShotCaption.trim() }],
+        piPhoneImages.length
+      );
+      setNewShotUrl('');
+      setNewShotCaption('');
+      setSyncStatus('saved');
+    } catch (err: any) {
+      setSyncStatus('error');
+      setSyncError(err?.message || 'Failed to add image URL');
+    } finally {
+      setUploadingShots(false);
+    }
+  };
+
+  const handleBulkGalleryUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const fileList = e.target.files;
+    if (!fileList || fileList.length === 0) return;
+    try {
+      const files = Array.from(fileList) as File[];
+      const compressed: string[] = [];
+      for (const file of files) {
+        const base64 = await compressImageFile(file, 880, 0.74);
+        compressed.push(base64);
+      }
+      setData((prev: any) => ({
+        ...prev,
+        constants: {
+          ...prev.constants,
+          IMAGES: {
+            ...prev.constants.IMAGES,
+            gallery: [...(prev.constants.IMAGES.gallery || []), ...compressed].slice(0, 24),
+          },
+        },
+      }));
+    } catch (err: any) {
+      setSyncStatus('error');
+      setSyncError(err?.message || 'Bulk gallery upload failed');
+    } finally {
+      e.target.value = '';
+    }
+  };
+
   const downloadConfig = () => {
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -409,19 +592,29 @@ export const AdminDashboard: React.FC<{
     isDarkMode ? 'text-white/40' : 'text-slate-500'
   }`;
 
-  const piPhone = data.constants?.PI_PHONE || {
-    title: 'Pi Phone',
-    subtitle: '',
-    description: '',
-    version: '1.0',
-    androidSupport: 'Android 7.0+ (API 24+)',
-    fileType: 'Signed APK',
-    releaseDate: 'December 2026',
-    sha256: '',
-    downloadUrl: '',
-    githubUrl: '',
-    image: '',
-    features: [],
+  const piPhone = {
+    ...DEFAULT_PI_PHONE,
+    ...(data.constants?.PI_PHONE || {}),
+  };
+
+  const updatePiPhoneField = (field: string, value: any) => {
+    setData((prev: any) => ({
+      ...prev,
+      constants: {
+        ...prev.constants,
+        PI_PHONE: {
+          ...DEFAULT_PI_PHONE,
+          ...(prev.constants?.PI_PHONE || {}),
+          [field]: value,
+        },
+      },
+    }));
+  };
+
+  const ensurePiPhoneList = (listKey: 'features' | 'securityPillars' | 'faqs' | 'installSteps' | 'supportLinks', defaultList: any[]) => {
+    return Array.isArray(data.constants?.PI_PHONE?.[listKey])
+      ? data.constants.PI_PHONE[listKey]
+      : defaultList;
   };
 
   const settingsData = data.constants?.SETTINGS || {
@@ -922,167 +1115,346 @@ export const AdminDashboard: React.FC<{
             </section>
           )}
 
-          {/* PI PHONE TAB */}
+          {/* PI PHONE TAB — Full Page & Unlimited Multi-Image Control */}
           {activeTab === 'piPhone' && (
-            <section className="space-y-6">
-              <h3 className="text-base font-bold text-green-500 border-b border-white/10 pb-2">
-                Pi Phone Section (Editable Content, Image, Links &amp; Features)
-              </h3>
-              <div className="grid md:grid-cols-2 gap-4">
-                <div>
-                  <label className={labelClass}>Title</label>
-                  <input
-                    type="text"
-                    value={piPhone.title || ''}
-                    onChange={(e) =>
-                      setData((prev: any) => ({
-                        ...prev,
-                        constants: { ...prev.constants, PI_PHONE: { ...piPhone, title: e.target.value } },
-                      }))
-                    }
-                    className={inputClass}
-                  />
-                </div>
-                <div>
-                  <label className={labelClass}>Subtitle / Tagline</label>
-                  <input
-                    type="text"
-                    value={piPhone.subtitle || ''}
-                    onChange={(e) =>
-                      setData((prev: any) => ({
-                        ...prev,
-                        constants: { ...prev.constants, PI_PHONE: { ...piPhone, subtitle: e.target.value } },
-                      }))
-                    }
-                    className={inputClass}
-                  />
-                </div>
-                <div className="md:col-span-2">
-                  <label className={labelClass}>Description</label>
-                  <textarea
-                    rows={3}
-                    value={piPhone.description || ''}
-                    onChange={(e) =>
-                      setData((prev: any) => ({
-                        ...prev,
-                        constants: { ...prev.constants, PI_PHONE: { ...piPhone, description: e.target.value } },
-                      }))
-                    }
-                    className={inputClass}
-                  />
-                </div>
-                <div>
-                  <label className={labelClass}>Version</label>
-                  <input
-                    type="text"
-                    value={piPhone.version || ''}
-                    onChange={(e) =>
-                      setData((prev: any) => ({
-                        ...prev,
-                        constants: { ...prev.constants, PI_PHONE: { ...piPhone, version: e.target.value } },
-                      }))
-                    }
-                    className={inputClass}
-                  />
-                </div>
-                <div>
-                  <label className={labelClass}>Android Compatibility</label>
-                  <input
-                    type="text"
-                    value={piPhone.androidSupport || ''}
-                    onChange={(e) =>
-                      setData((prev: any) => ({
-                        ...prev,
-                        constants: { ...prev.constants, PI_PHONE: { ...piPhone, androidSupport: e.target.value } },
-                      }))
-                    }
-                    className={inputClass}
-                  />
-                </div>
-                <div>
-                  <label className={labelClass}>Download APK URL</label>
-                  <input
-                    type="text"
-                    value={piPhone.downloadUrl || ''}
-                    onChange={(e) =>
-                      setData((prev: any) => ({
-                        ...prev,
-                        constants: { ...prev.constants, PI_PHONE: { ...piPhone, downloadUrl: e.target.value } },
-                      }))
-                    }
-                    className={inputClass}
-                  />
-                </div>
-                <div>
-                  <label className={labelClass}>GitHub Releases / More Info URL</label>
-                  <input
-                    type="text"
-                    value={piPhone.githubUrl || ''}
-                    onChange={(e) =>
-                      setData((prev: any) => ({
-                        ...prev,
-                        constants: { ...prev.constants, PI_PHONE: { ...piPhone, githubUrl: e.target.value } },
-                      }))
-                    }
-                    className={inputClass}
-                  />
-                </div>
-                <div className="md:col-span-2 space-y-2">
-                  <label className={labelClass}>Pi Phone Showcase Image (Optional URL or Upload)</label>
-                  <div className="flex gap-3 items-center">
-                    {piPhone.image && (
-                      <img
-                        src={piPhone.image}
-                        alt="Pi Phone"
-                        referrerPolicy="no-referrer"
-                        className="w-16 h-16 rounded-xl object-cover border border-white/10"
-                      />
-                    )}
+            <section className="space-y-8">
+              {/* 1. Identity, Hero & Dialer Mockup */}
+              <div className="space-y-4">
+                <h3 className="text-base font-bold text-green-500 border-b border-white/10 pb-2">
+                  1. App Identity, Hero &amp; Dialer Mockup
+                </h3>
+                <div className="grid md:grid-cols-2 gap-4">
+                  <div>
+                    <label className={labelClass}>App Name</label>
                     <input
                       type="text"
-                      value={piPhone.image || ''}
-                      onChange={(e) =>
-                        setData((prev: any) => ({
-                          ...prev,
-                          constants: { ...prev.constants, PI_PHONE: { ...piPhone, image: e.target.value } },
-                        }))
-                      }
-                      placeholder="Paste image URL or upload"
+                      value={piPhone.title || ''}
+                      onChange={(e) => updatePiPhoneField('title', e.target.value)}
                       className={inputClass}
                     />
-                    <div className="relative shrink-0">
+                  </div>
+                  <div>
+                    <label className={labelClass}>Subtitle / Tagline</label>
+                    <input
+                      type="text"
+                      value={piPhone.subtitle || ''}
+                      onChange={(e) => updatePiPhoneField('subtitle', e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass}>Hero Headline</label>
+                    <input
+                      type="text"
+                      value={piPhone.heroTitle ?? ''}
+                      onChange={(e) => updatePiPhoneField('heroTitle', e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass}>Hero Gradient Highlight</label>
+                    <input
+                      type="text"
+                      value={piPhone.heroHighlight ?? ''}
+                      onChange={(e) => updatePiPhoneField('heroHighlight', e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div className="md:col-span-2">
+                    <label className={labelClass}>Hero Description</label>
+                    <textarea
+                      rows={3}
+                      value={piPhone.description || ''}
+                      onChange={(e) => updatePiPhoneField('description', e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass}>Primary CTA Button Label</label>
+                    <input
+                      type="text"
+                      value={piPhone.primaryCtaLabel ?? ''}
+                      onChange={(e) => updatePiPhoneField('primaryCtaLabel', e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass}>Secondary CTA Button Label</label>
+                    <input
+                      type="text"
+                      value={piPhone.secondaryCtaLabel ?? ''}
+                      onChange={(e) => updatePiPhoneField('secondaryCtaLabel', e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass}>Tech Spec Line Extra</label>
+                    <input
+                      type="text"
+                      value={piPhone.specExtra ?? ''}
+                      onChange={(e) => updatePiPhoneField('specExtra', e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass}>Phone Mockup Status</label>
+                    <input
+                      type="text"
+                      value={piPhone.mockupStatus ?? ''}
+                      onChange={(e) => updatePiPhoneField('mockupStatus', e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass}>Phone Mockup Carrier / SIP Info</label>
+                    <input
+                      type="text"
+                      value={piPhone.mockupCarrier ?? ''}
+                      onChange={(e) => updatePiPhoneField('mockupCarrier', e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass}>Phone Mockup Top Pill Badge</label>
+                    <input
+                      type="text"
+                      value={piPhone.mockupBalance ?? ''}
+                      onChange={(e) => updatePiPhoneField('mockupBalance', e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div className="md:col-span-2 space-y-2">
+                    <label className={labelClass}>Custom App Icon / Logo (Leave blank for default vector icon)</label>
+                    <div className="flex flex-wrap gap-3 items-center">
+                      {piPhone.image && (
+                        <img
+                          src={piPhone.image}
+                          alt="Pi Phone"
+                          referrerPolicy="no-referrer"
+                          className="w-12 h-12 rounded-xl object-cover border border-white/10"
+                        />
+                      )}
                       <input
-                        type="file"
-                        accept="image/*"
-                        onChange={(e) => handleImageUpload(e, ['constants', 'PI_PHONE', 'image'])}
-                        className="absolute inset-0 opacity-0 cursor-pointer"
+                        type="text"
+                        value={piPhone.image || ''}
+                        onChange={(e) => updatePiPhoneField('image', e.target.value)}
+                        placeholder="Paste icon image URL or upload"
+                        className={`${inputClass} flex-1 min-w-[200px]`}
                       />
-                      <span className="inline-block px-3 py-2 rounded-lg text-xs font-semibold border border-dashed border-green-500/50 text-green-500">
-                        Upload
-                      </span>
+                      <div className="relative shrink-0">
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={(e) => handleImageUpload(e, ['constants', 'PI_PHONE', 'image'])}
+                          className="absolute inset-0 opacity-0 cursor-pointer"
+                        />
+                        <span className="inline-block px-3 py-2 rounded-lg text-xs font-semibold border border-dashed border-green-500/50 text-green-500">
+                          Upload Icon
+                        </span>
+                      </div>
+                      {piPhone.image && (
+                        <button
+                          type="button"
+                          onClick={() => updatePiPhoneField('image', '')}
+                          className="px-3 py-2 rounded-lg text-xs font-semibold bg-red-500/15 text-red-500 cursor-pointer"
+                        >
+                          Reset Icon
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>
               </div>
 
-              {/* Pi Phone Features */}
-              <div className="space-y-3">
+              {/* 2. Unlimited Multi-Image App Screenshots Showcase */}
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-2">
+                  <div>
+                    <h3 className="text-base font-bold text-green-500">
+                      2. App Screenshots &amp; Pictures ({piPhoneImages.length} Uploaded)
+                    </h3>
+                    <p className={`text-xs ${isDarkMode ? 'text-white/50' : 'text-slate-500'}`}>
+                      Upload multiple photos at once or paste image URLs — stored individually in Firebase with no count cap.
+                    </p>
+                  </div>
+                  <div className="relative">
+                    <input
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      disabled={uploadingShots}
+                      onChange={handleBulkPiPhoneImageUpload}
+                      className="absolute inset-0 opacity-0 cursor-pointer disabled:cursor-not-allowed"
+                    />
+                    <span className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold bg-green-600 hover:bg-green-500 text-white shadow cursor-pointer">
+                      <Plus size={14} />
+                      {uploadingShots ? 'Uploading...' : 'Upload Multiple Pictures'}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="grid md:grid-cols-3 gap-4">
+                  <div>
+                    <label className={labelClass}>Section Eyebrow Label</label>
+                    <input
+                      type="text"
+                      value={piPhone.screenshotsLabel ?? ''}
+                      onChange={(e) => updatePiPhoneField('screenshotsLabel', e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass}>Section Title</label>
+                    <input
+                      type="text"
+                      value={piPhone.screenshotsTitle ?? ''}
+                      onChange={(e) => updatePiPhoneField('screenshotsTitle', e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass}>Section Subtitle</label>
+                    <input
+                      type="text"
+                      value={piPhone.screenshotsSubtitle ?? ''}
+                      onChange={(e) => updatePiPhoneField('screenshotsSubtitle', e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                </div>
+
+                {/* Quick Add by URL */}
+                <div
+                  className={`p-4 rounded-xl border grid md:grid-cols-12 gap-3 items-end ${
+                    isDarkMode ? 'bg-white/5 border-white/10' : 'bg-white border-slate-200'
+                  }`}
+                >
+                  <div className="md:col-span-6">
+                    <label className={labelClass}>Add Screenshot via URL</label>
+                    <input
+                      type="text"
+                      value={newShotUrl}
+                      onChange={(e) => setNewShotUrl(e.target.value)}
+                      placeholder="https://..."
+                      className={inputClass}
+                    />
+                  </div>
+                  <div className="md:col-span-4">
+                    <label className={labelClass}>Optional Caption</label>
+                    <input
+                      type="text"
+                      value={newShotCaption}
+                      onChange={(e) => setNewShotCaption(e.target.value)}
+                      placeholder="e.g. T9 Dialer & Call Screen"
+                      className={inputClass}
+                    />
+                  </div>
+                  <div className="md:col-span-2">
+                    <button
+                      type="button"
+                      disabled={uploadingShots || !newShotUrl.trim()}
+                      onClick={handleAddPiPhoneImageUrl}
+                      className="w-full py-2 px-3 rounded-lg text-xs font-bold bg-green-600 hover:bg-green-500 disabled:opacity-40 text-white cursor-pointer"
+                    >
+                      Add URL
+                    </button>
+                  </div>
+                </div>
+
+                {/* Live Uploaded Screenshots Grid */}
+                {piPhoneImages.length > 0 && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+                    {piPhoneImages.map((img) => (
+                      <div
+                        key={img.id}
+                        className={`rounded-xl border p-3 space-y-2.5 ${
+                          isDarkMode ? 'bg-white/5 border-white/10' : 'bg-white border-slate-200'
+                        }`}
+                      >
+                        <div className="aspect-[16/10] rounded-lg overflow-hidden bg-black/20 flex items-center justify-center">
+                          <img
+                            src={img.url}
+                            alt={img.caption || 'Screenshot'}
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
+                        <input
+                          type="text"
+                          defaultValue={img.caption || ''}
+                          onBlur={(e) => {
+                            if (e.target.value !== (img.caption || '')) {
+                              updatePiPhoneImageInFirestore(img.id, { caption: e.target.value });
+                            }
+                          }}
+                          placeholder="Add caption & click outside to save"
+                          className={inputClass}
+                        />
+                        <div className="flex items-center justify-between gap-2">
+                          <span className={`text-[10px] font-mono ${isDarkMode ? 'text-white/40' : 'text-slate-400'}`}>
+                            Order #{img.order + 1}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => deletePiPhoneImageFromFirestore(img.id)}
+                            className="px-3 py-1 rounded-lg bg-red-500/15 text-red-500 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Trash2 size={12} /> Remove
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* 3. Features Section */}
+              <div className="space-y-4">
                 <div className="flex items-center justify-between border-b border-white/10 pb-2">
-                  <h4 className="text-sm font-bold">Pi Phone Features</h4>
+                  <h3 className="text-base font-bold text-green-500">3. Features Section</h3>
                   <button
                     onClick={() =>
-                      addToList(['constants', 'PI_PHONE', 'features'], {
-                        title: 'New Feature',
-                        description: 'Feature description',
-                      })
+                      updatePiPhoneField('features', [
+                        ...ensurePiPhoneList('features', DEFAULT_PI_PHONE.features),
+                        { title: 'New Feature', description: 'Feature description' },
+                      ])
                     }
-                    className="inline-flex items-center gap-1 text-xs px-3 py-1 rounded-lg bg-green-600 text-white cursor-pointer"
+                    className="inline-flex items-center gap-1 text-xs px-3 py-1.5 rounded-lg bg-green-600 text-white font-semibold cursor-pointer"
                   >
                     <Plus size={14} /> Add Feature
                   </button>
                 </div>
+                <div className="grid md:grid-cols-2 gap-4">
+                  <div>
+                    <label className={labelClass}>Features Eyebrow Label</label>
+                    <input
+                      type="text"
+                      value={piPhone.featuresLabel ?? ''}
+                      onChange={(e) => updatePiPhoneField('featuresLabel', e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass}>Features Heading</label>
+                    <input
+                      type="text"
+                      value={piPhone.featuresHeading ?? ''}
+                      onChange={(e) => updatePiPhoneField('featuresHeading', e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div className="md:col-span-2">
+                    <label className={labelClass}>Features Subheading</label>
+                    <textarea
+                      rows={2}
+                      value={piPhone.featuresSubheading ?? ''}
+                      onChange={(e) => updatePiPhoneField('featuresSubheading', e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                </div>
                 <div className="grid md:grid-cols-2 gap-3">
-                  {(piPhone.features || []).map((feat: any, idx: number) => (
+                  {ensurePiPhoneList('features', DEFAULT_PI_PHONE.features).map((feat: any, idx: number) => (
                     <div
                       key={idx}
                       className={`p-4 rounded-xl border relative space-y-2 ${
@@ -1090,7 +1462,11 @@ export const AdminDashboard: React.FC<{
                       }`}
                     >
                       <button
-                        onClick={() => removeFromList(['constants', 'PI_PHONE', 'features'], idx)}
+                        onClick={() => {
+                          const next = [...ensurePiPhoneList('features', DEFAULT_PI_PHONE.features)];
+                          next.splice(idx, 1);
+                          updatePiPhoneField('features', next);
+                        }}
                         className="absolute top-3 right-3 text-red-500 cursor-pointer"
                       >
                         <Trash2 size={15} />
@@ -1098,23 +1474,514 @@ export const AdminDashboard: React.FC<{
                       <input
                         type="text"
                         value={feat.title}
-                        onChange={(e) =>
-                          updateList(['constants', 'PI_PHONE', 'features'], idx, 'title', e.target.value)
-                        }
+                        onChange={(e) => {
+                          const next = [...ensurePiPhoneList('features', DEFAULT_PI_PHONE.features)];
+                          next[idx] = { ...next[idx], title: e.target.value };
+                          updatePiPhoneField('features', next);
+                        }}
                         className={`${inputClass} pr-8`}
                         placeholder="Feature title"
                       />
                       <textarea
                         rows={2}
                         value={feat.description}
-                        onChange={(e) =>
-                          updateList(['constants', 'PI_PHONE', 'features'], idx, 'description', e.target.value)
-                        }
+                        onChange={(e) => {
+                          const next = [...ensurePiPhoneList('features', DEFAULT_PI_PHONE.features)];
+                          next[idx] = { ...next[idx], description: e.target.value };
+                          updatePiPhoneField('features', next);
+                        }}
                         className={inputClass}
                         placeholder="Feature description"
                       />
                     </div>
                   ))}
+                </div>
+              </div>
+
+              {/* 4. Security Section */}
+              <div className="space-y-4">
+                <div className="flex items-center justify-between border-b border-white/10 pb-2">
+                  <h3 className="text-base font-bold text-green-500">4. Security &amp; Privacy Section</h3>
+                  <button
+                    onClick={() =>
+                      updatePiPhoneField('securityPillars', [
+                        ...ensurePiPhoneList('securityPillars', DEFAULT_PI_PHONE.securityPillars),
+                        { title: 'New Security Pillar', detail: 'Security detail...' },
+                      ])
+                    }
+                    className="inline-flex items-center gap-1 text-xs px-3 py-1.5 rounded-lg bg-green-600 text-white font-semibold cursor-pointer"
+                  >
+                    <Plus size={14} /> Add Security Card
+                  </button>
+                </div>
+                <div className="grid md:grid-cols-2 gap-4">
+                  <div>
+                    <label className={labelClass}>Security Label</label>
+                    <input
+                      type="text"
+                      value={piPhone.securityLabel ?? ''}
+                      onChange={(e) => updatePiPhoneField('securityLabel', e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass}>Security Heading</label>
+                    <input
+                      type="text"
+                      value={piPhone.securityHeading ?? ''}
+                      onChange={(e) => updatePiPhoneField('securityHeading', e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div className="md:col-span-2">
+                    <label className={labelClass}>Security Subheading</label>
+                    <textarea
+                      rows={2}
+                      value={piPhone.securitySubheading ?? ''}
+                      onChange={(e) => updatePiPhoneField('securitySubheading', e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                </div>
+                <div className="grid md:grid-cols-2 gap-3">
+                  {ensurePiPhoneList('securityPillars', DEFAULT_PI_PHONE.securityPillars).map((pillar: any, idx: number) => (
+                    <div
+                      key={idx}
+                      className={`p-4 rounded-xl border relative space-y-2 ${
+                        isDarkMode ? 'bg-white/5 border-white/10' : 'bg-white border-slate-200'
+                      }`}
+                    >
+                      <button
+                        onClick={() => {
+                          const next = [...ensurePiPhoneList('securityPillars', DEFAULT_PI_PHONE.securityPillars)];
+                          next.splice(idx, 1);
+                          updatePiPhoneField('securityPillars', next);
+                        }}
+                        className="absolute top-3 right-3 text-red-500 cursor-pointer"
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                      <input
+                        type="text"
+                        value={pillar.title}
+                        onChange={(e) => {
+                          const next = [...ensurePiPhoneList('securityPillars', DEFAULT_PI_PHONE.securityPillars)];
+                          next[idx] = { ...next[idx], title: e.target.value };
+                          updatePiPhoneField('securityPillars', next);
+                        }}
+                        className={`${inputClass} pr-8`}
+                        placeholder="Title"
+                      />
+                      <textarea
+                        rows={2}
+                        value={pillar.detail}
+                        onChange={(e) => {
+                          const next = [...ensurePiPhoneList('securityPillars', DEFAULT_PI_PHONE.securityPillars)];
+                          next[idx] = { ...next[idx], detail: e.target.value };
+                          updatePiPhoneField('securityPillars', next);
+                        }}
+                        className={inputClass}
+                        placeholder="Detail"
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* 5. Download APK, Build Info & Install Steps */}
+              <div className="space-y-4">
+                <h3 className="text-base font-bold text-green-500 border-b border-white/10 pb-2">
+                  5. Download APK, Build Info &amp; Install Guide
+                </h3>
+                <div className="grid md:grid-cols-2 gap-4">
+                  <div>
+                    <label className={labelClass}>Download Eyebrow Label</label>
+                    <input
+                      type="text"
+                      value={piPhone.downloadLabel ?? ''}
+                      onChange={(e) => updatePiPhoneField('downloadLabel', e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass}>Download Section Heading</label>
+                    <input
+                      type="text"
+                      value={piPhone.downloadHeading ?? ''}
+                      onChange={(e) => updatePiPhoneField('downloadHeading', e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div className="md:col-span-2">
+                    <label className={labelClass}>Download Section Subheading</label>
+                    <textarea
+                      rows={2}
+                      value={piPhone.downloadSubheading ?? ''}
+                      onChange={(e) => updatePiPhoneField('downloadSubheading', e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass}>Version</label>
+                    <input
+                      type="text"
+                      value={piPhone.version || ''}
+                      onChange={(e) => updatePiPhoneField('version', e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass}>Android Compatibility</label>
+                    <input
+                      type="text"
+                      value={piPhone.androidSupport || ''}
+                      onChange={(e) => updatePiPhoneField('androidSupport', e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass}>Package Type</label>
+                    <input
+                      type="text"
+                      value={piPhone.fileType || ''}
+                      onChange={(e) => updatePiPhoneField('fileType', e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass}>Release Date</label>
+                    <input
+                      type="text"
+                      value={piPhone.releaseDate || ''}
+                      onChange={(e) => updatePiPhoneField('releaseDate', e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div className="md:col-span-2">
+                    <label className={labelClass}>SHA-256 Checksum</label>
+                    <input
+                      type="text"
+                      value={piPhone.sha256 || ''}
+                      onChange={(e) => updatePiPhoneField('sha256', e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass}>Download APK URL</label>
+                    <input
+                      type="text"
+                      value={piPhone.downloadUrl || ''}
+                      onChange={(e) => updatePiPhoneField('downloadUrl', e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass}>Download Button Label</label>
+                    <input
+                      type="text"
+                      value={piPhone.downloadButtonLabel ?? ''}
+                      onChange={(e) => updatePiPhoneField('downloadButtonLabel', e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass}>GitHub Releases / More Info URL</label>
+                    <input
+                      type="text"
+                      value={piPhone.githubUrl || ''}
+                      onChange={(e) => updatePiPhoneField('githubUrl', e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass}>Secondary Release Button Label</label>
+                    <input
+                      type="text"
+                      value={piPhone.githubButtonLabel ?? ''}
+                      onChange={(e) => updatePiPhoneField('githubButtonLabel', e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass}>Play Store Badge Text (Leave blank to hide)</label>
+                    <input
+                      type="text"
+                      value={piPhone.playStoreBadge ?? ''}
+                      onChange={(e) => updatePiPhoneField('playStoreBadge', e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass}>Install Guide Title</label>
+                    <input
+                      type="text"
+                      value={piPhone.installGuideTitle ?? ''}
+                      onChange={(e) => updatePiPhoneField('installGuideTitle', e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className={labelClass}>How to Install Steps</label>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updatePiPhoneField('installSteps', [
+                          ...ensurePiPhoneList('installSteps', DEFAULT_PI_PHONE.installSteps),
+                          'New installation step...',
+                        ])
+                      }
+                      className="text-xs px-2.5 py-1 rounded bg-green-600 text-white cursor-pointer"
+                    >
+                      + Add Step
+                    </button>
+                  </div>
+                  <div className="space-y-2">
+                    {ensurePiPhoneList('installSteps', DEFAULT_PI_PHONE.installSteps).map((step: string, idx: number) => (
+                      <div key={idx} className="flex items-center gap-2">
+                        <span className="text-xs font-mono text-green-500 w-6 shrink-0">
+                          {String(idx + 1).padStart(2, '0')}.
+                        </span>
+                        <input
+                          type="text"
+                          value={step}
+                          onChange={(e) => {
+                            const next = [...ensurePiPhoneList('installSteps', DEFAULT_PI_PHONE.installSteps)];
+                            next[idx] = e.target.value;
+                            updatePiPhoneField('installSteps', next);
+                          }}
+                          className={inputClass}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const next = [...ensurePiPhoneList('installSteps', DEFAULT_PI_PHONE.installSteps)];
+                            next.splice(idx, 1);
+                            updatePiPhoneField('installSteps', next);
+                          }}
+                          className="text-red-500 p-1.5 cursor-pointer"
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* 6. FAQ Section */}
+              <div className="space-y-4">
+                <div className="flex items-center justify-between border-b border-white/10 pb-2">
+                  <h3 className="text-base font-bold text-green-500">6. FAQ Section</h3>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updatePiPhoneField('faqs', [
+                        ...ensurePiPhoneList('faqs', DEFAULT_PI_PHONE.faqs),
+                        { q: 'New question?', a: 'Answer...' },
+                      ])
+                    }
+                    className="inline-flex items-center gap-1 text-xs px-3 py-1.5 rounded-lg bg-green-600 text-white font-semibold cursor-pointer"
+                  >
+                    <Plus size={14} /> Add FAQ
+                  </button>
+                </div>
+                <div className="grid md:grid-cols-2 gap-4">
+                  <div>
+                    <label className={labelClass}>FAQ Label</label>
+                    <input
+                      type="text"
+                      value={piPhone.faqLabel ?? ''}
+                      onChange={(e) => updatePiPhoneField('faqLabel', e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass}>FAQ Heading</label>
+                    <input
+                      type="text"
+                      value={piPhone.faqHeading ?? ''}
+                      onChange={(e) => updatePiPhoneField('faqHeading', e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                </div>
+                <div className="space-y-3">
+                  {ensurePiPhoneList('faqs', DEFAULT_PI_PHONE.faqs).map((faq: any, idx: number) => (
+                    <div
+                      key={idx}
+                      className={`p-4 rounded-xl border relative space-y-2 ${
+                        isDarkMode ? 'bg-white/5 border-white/10' : 'bg-white border-slate-200'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = [...ensurePiPhoneList('faqs', DEFAULT_PI_PHONE.faqs)];
+                          next.splice(idx, 1);
+                          updatePiPhoneField('faqs', next);
+                        }}
+                        className="absolute top-3 right-3 text-red-500 cursor-pointer"
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                      <input
+                        type="text"
+                        value={faq.q}
+                        onChange={(e) => {
+                          const next = [...ensurePiPhoneList('faqs', DEFAULT_PI_PHONE.faqs)];
+                          next[idx] = { ...next[idx], q: e.target.value };
+                          updatePiPhoneField('faqs', next);
+                        }}
+                        className={`${inputClass} pr-8`}
+                        placeholder="Question"
+                      />
+                      <textarea
+                        rows={2}
+                        value={faq.a}
+                        onChange={(e) => {
+                          const next = [...ensurePiPhoneList('faqs', DEFAULT_PI_PHONE.faqs)];
+                          next[idx] = { ...next[idx], a: e.target.value };
+                          updatePiPhoneField('faqs', next);
+                        }}
+                        className={inputClass}
+                        placeholder="Answer"
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* 7. Footer, Support Links & Legal Modals */}
+              <div className="space-y-4">
+                <div className="flex items-center justify-between border-b border-white/10 pb-2">
+                  <h3 className="text-base font-bold text-green-500">7. Footer, Support Links &amp; Legal Modals</h3>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updatePiPhoneField('supportLinks', [
+                        ...ensurePiPhoneList('supportLinks', DEFAULT_PI_PHONE.supportLinks),
+                        { platform: 'Website', label: 'Website', url: 'https://' },
+                      ])
+                    }
+                    className="inline-flex items-center gap-1 text-xs px-3 py-1.5 rounded-lg bg-green-600 text-white font-semibold cursor-pointer"
+                  >
+                    <Plus size={14} /> Add Link
+                  </button>
+                </div>
+                <div className="grid md:grid-cols-2 gap-4">
+                  <div className="md:col-span-2">
+                    <label className={labelClass}>Footer App Summary</label>
+                    <textarea
+                      rows={2}
+                      value={piPhone.footerDescription ?? ''}
+                      onChange={(e) => updatePiPhoneField('footerDescription', e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass}>Support Heading</label>
+                    <input
+                      type="text"
+                      value={piPhone.supportHeading ?? ''}
+                      onChange={(e) => updatePiPhoneField('supportHeading', e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass}>Footer Copyright</label>
+                    <input
+                      type="text"
+                      value={piPhone.footerCopyright ?? ''}
+                      onChange={(e) => updatePiPhoneField('footerCopyright', e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  {ensurePiPhoneList('supportLinks', DEFAULT_PI_PHONE.supportLinks).map((link: any, idx: number) => (
+                    <div
+                      key={idx}
+                      className={`p-3 rounded-xl border grid md:grid-cols-12 gap-2 items-center ${
+                        isDarkMode ? 'bg-white/5 border-white/10' : 'bg-white border-slate-200'
+                      }`}
+                    >
+                      <div className="md:col-span-3">
+                        <input
+                          type="text"
+                          value={link.platform}
+                          onChange={(e) => {
+                            const next = [...ensurePiPhoneList('supportLinks', DEFAULT_PI_PHONE.supportLinks)];
+                            next[idx] = { ...next[idx], platform: e.target.value };
+                            updatePiPhoneField('supportLinks', next);
+                          }}
+                          placeholder="Platform (Facebook/WhatsApp/Telegram)"
+                          className={inputClass}
+                        />
+                      </div>
+                      <div className="md:col-span-3">
+                        <input
+                          type="text"
+                          value={link.label}
+                          onChange={(e) => {
+                            const next = [...ensurePiPhoneList('supportLinks', DEFAULT_PI_PHONE.supportLinks)];
+                            next[idx] = { ...next[idx], label: e.target.value };
+                            updatePiPhoneField('supportLinks', next);
+                          }}
+                          placeholder="Button Label"
+                          className={inputClass}
+                        />
+                      </div>
+                      <div className="md:col-span-5">
+                        <input
+                          type="text"
+                          value={link.url}
+                          onChange={(e) => {
+                            const next = [...ensurePiPhoneList('supportLinks', DEFAULT_PI_PHONE.supportLinks)];
+                            next[idx] = { ...next[idx], url: e.target.value };
+                            updatePiPhoneField('supportLinks', next);
+                          }}
+                          placeholder="https://..."
+                          className={inputClass}
+                        />
+                      </div>
+                      <div className="md:col-span-1 flex justify-end">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const next = [...ensurePiPhoneList('supportLinks', DEFAULT_PI_PHONE.supportLinks)];
+                            next.splice(idx, 1);
+                            updatePiPhoneField('supportLinks', next);
+                          }}
+                          className="text-red-500 p-1.5 cursor-pointer"
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <div className="grid md:grid-cols-2 gap-4">
+                  <div>
+                    <label className={labelClass}>Privacy Policy Text</label>
+                    <textarea
+                      rows={4}
+                      value={piPhone.privacyPolicyText ?? ''}
+                      onChange={(e) => updatePiPhoneField('privacyPolicyText', e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass}>Terms of Use Text</label>
+                    <textarea
+                      rows={4}
+                      value={piPhone.termsText ?? ''}
+                      onChange={(e) => updatePiPhoneField('termsText', e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
                 </div>
               </div>
             </section>
@@ -1144,14 +2011,28 @@ export const AdminDashboard: React.FC<{
                 </div>
               </div>
 
-              <div className="flex items-center justify-between border-b border-white/10 pb-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-2">
                 <h3 className="text-base font-bold text-green-500">Gallery Images</h3>
-                <button
-                  onClick={() => addToList(['constants', 'IMAGES', 'gallery'], '')}
-                  className="inline-flex items-center gap-1 text-xs px-3 py-1.5 rounded-lg bg-green-600 text-white font-semibold cursor-pointer"
-                >
-                  <Plus size={14} /> Add Image
-                </button>
+                <div className="flex items-center gap-2">
+                  <div className="relative">
+                    <input
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      onChange={handleBulkGalleryUpload}
+                      className="absolute inset-0 opacity-0 cursor-pointer"
+                    />
+                    <span className="inline-flex items-center gap-1 text-xs px-3 py-1.5 rounded-lg border border-green-500/40 text-green-500 font-semibold">
+                      <Plus size={14} /> Upload Multiple
+                    </span>
+                  </div>
+                  <button
+                    onClick={() => addToList(['constants', 'IMAGES', 'gallery'], '')}
+                    className="inline-flex items-center gap-1 text-xs px-3 py-1.5 rounded-lg bg-green-600 text-white font-semibold cursor-pointer"
+                  >
+                    <Plus size={14} /> Add Image URL
+                  </button>
+                </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
