@@ -6,6 +6,7 @@ import dotenv from "dotenv";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
+import { handleDownloadApk } from "../lib/apkProxy.ts";
 
 dotenv.config();
 
@@ -210,6 +211,7 @@ router.post("/logout", handlePostLogout);
 router.get("/auth-check", authenticate, handleAuthCheck);
 router.post("/data", authenticate, handlePostData);
 router.get("/audio", handleGetAudio);
+router.get("/download-apk", handleDownloadApk);
 
 app.use("/api", router);
 app.use("/", router);

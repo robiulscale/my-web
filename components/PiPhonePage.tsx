@@ -379,6 +379,64 @@ export function parseYouTubeVideoUrl(rawUrl?: string): ParsedVideoInfo | null {
   };
 }
 
+const PROXY_SUPPORTED_APK_HOSTS = new Set([
+  'drive.google.com',
+  'drive.usercontent.google.com',
+  'docs.google.com',
+  'github.com',
+  'objects.githubusercontent.com',
+  'github-releases.githubusercontent.com',
+  'release-assets.githubusercontent.com',
+  'raw.githubusercontent.com',
+  'codeload.github.com',
+  'firebasestorage.googleapis.com',
+  'storage.googleapis.com',
+  'dropbox.com',
+  'www.dropbox.com',
+  'dl.dropboxusercontent.com',
+]);
+
+export function getApkFilename(title?: string, version?: string): string {
+  const base = (title || 'PiPhone')
+    .replace(/[^a-zA-Z0-9]+/g, '')
+    .slice(0, 32) || 'PiPhone';
+  const ver = (version || '')
+    .replace(/[^a-zA-Z0-9._-]+/g, '')
+    .slice(0, 16);
+  return ver ? `${base}-v${ver}.apk` : `${base}.apk`;
+}
+
+export function buildDirectApkDownloadHref(
+  rawUrl?: string,
+  title?: string,
+  version?: string
+): string | null {
+  const trimmed = (rawUrl || '').trim();
+  if (!trimmed) return null;
+
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return null;
+  }
+
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    return null;
+  }
+
+  const apkFilename = getApkFilename(title, version);
+  const host = parsed.hostname.toLowerCase();
+
+  if (PROXY_SUPPORTED_APK_HOSTS.has(host)) {
+    return `/api/download-apk?url=${encodeURIComponent(
+      parsed.toString()
+    )}&filename=${encodeURIComponent(apkFilename)}`;
+  }
+
+  return parsed.toString();
+}
+
 export const PiPhonePage: React.FC<PiPhonePageProps> = ({
   piPhoneData,
   piPhoneImages = [],
@@ -408,6 +466,7 @@ export const PiPhonePage: React.FC<PiPhonePageProps> = ({
   const [legalModal, setLegalModal] = useState<'privacy' | 'terms' | null>(null);
   const [lightboxImage, setLightboxImage] = useState<PiPhoneImageItem | null>(null);
   const [isPlayingTutorial, setIsPlayingTutorial] = useState(false);
+  const [downloadStarted, setDownloadStarted] = useState(false);
 
   useEffect(() => {
     setIsPlayingTutorial(false);
@@ -491,6 +550,18 @@ export const PiPhonePage: React.FC<PiPhonePageProps> = ({
   };
 
   const videoGuideInfo = parseYouTubeVideoUrl(piPhoneData.tutorialVideoUrl);
+  const apkFilename = getApkFilename(piPhoneData.title, piPhoneData.version);
+  const directDownloadHref = buildDirectApkDownloadHref(
+    piPhoneData.downloadUrl,
+    piPhoneData.title,
+    piPhoneData.version
+  );
+
+  const handleDownloadStarted = () => {
+    setMobileNavOpen(false);
+    setDownloadStarted(true);
+    setTimeout(() => setDownloadStarted(false), 3200);
+  };
 
   const navLinks = [
     ...(piPhoneImages.length > 0 ? [{ id: 'screenshots', label: 'Screenshots' }] : []),
@@ -609,13 +680,25 @@ export const PiPhonePage: React.FC<PiPhonePageProps> = ({
               {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
 
-            <button
-              onClick={() => scrollToId('download')}
-              className="hidden sm:inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold text-slate-950 bg-gradient-to-r from-cyan-400 to-emerald-400 hover:from-cyan-300 hover:to-emerald-300 shadow-[0_0_24px_-4px_rgba(6,182,212,0.55)] transition-all whitespace-nowrap shrink-0 cursor-pointer active:scale-[0.98]"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>Download APK</span>
-            </button>
+            {directDownloadHref ? (
+              <a
+                href={directDownloadHref}
+                download={apkFilename}
+                onClick={handleDownloadStarted}
+                className="hidden sm:inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold text-slate-950 bg-gradient-to-r from-cyan-400 to-emerald-400 hover:from-cyan-300 hover:to-emerald-300 shadow-[0_0_24px_-4px_rgba(6,182,212,0.55)] transition-all whitespace-nowrap shrink-0 cursor-pointer active:scale-[0.98]"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Download APK</span>
+              </a>
+            ) : (
+              <button
+                onClick={() => scrollToId('download')}
+                className="hidden sm:inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold text-slate-950 bg-gradient-to-r from-cyan-400 to-emerald-400 hover:from-cyan-300 hover:to-emerald-300 shadow-[0_0_24px_-4px_rgba(6,182,212,0.55)] transition-all whitespace-nowrap shrink-0 cursor-pointer active:scale-[0.98]"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Download APK</span>
+              </button>
+            )}
 
             {onOpenGlobalMenu && (
               <button
@@ -665,13 +748,25 @@ export const PiPhonePage: React.FC<PiPhonePageProps> = ({
               </button>
             ))}
             <div className="pt-2 flex flex-col gap-2">
-              <button
-                onClick={() => scrollToId('download')}
-                className="w-full py-2.5 px-4 rounded-xl text-sm font-semibold text-slate-950 bg-gradient-to-r from-cyan-400 to-emerald-400 flex items-center justify-center gap-2"
-              >
-                <Download className="w-4 h-4" />
-                Download APK
-              </button>
+              {directDownloadHref ? (
+                <a
+                  href={directDownloadHref}
+                  download={apkFilename}
+                  onClick={handleDownloadStarted}
+                  className="w-full py-2.5 px-4 rounded-xl text-sm font-semibold text-slate-950 bg-gradient-to-r from-cyan-400 to-emerald-400 flex items-center justify-center gap-2"
+                >
+                  <Download className="w-4 h-4" />
+                  Download APK
+                </a>
+              ) : (
+                <button
+                  onClick={() => scrollToId('download')}
+                  className="w-full py-2.5 px-4 rounded-xl text-sm font-semibold text-slate-950 bg-gradient-to-r from-cyan-400 to-emerald-400 flex items-center justify-center gap-2"
+                >
+                  <Download className="w-4 h-4" />
+                  Download APK
+                </button>
+              )}
               <button
                 onClick={() => {
                   setMobileNavOpen(false);
@@ -744,13 +839,29 @@ export const PiPhonePage: React.FC<PiPhonePageProps> = ({
 
             {/* Hero CTAs */}
             <div className="flex flex-wrap items-center gap-4 pt-2">
-              <button
-                onClick={() => scrollToId('download')}
-                className="inline-flex items-center gap-2.5 px-6 py-3.5 rounded-xl text-sm font-bold text-slate-950 bg-gradient-to-r from-cyan-400 to-emerald-400 hover:from-cyan-300 hover:to-emerald-300 shadow-[0_12px_32px_-8px_rgba(6,182,212,0.55)] transition-all cursor-pointer active:scale-[0.98]"
-              >
-                <Download className="w-4 h-4" />
-                <span>{piPhoneData.primaryCtaLabel || 'Download Pi Phone APK'}</span>
-              </button>
+              {directDownloadHref ? (
+                <a
+                  href={directDownloadHref}
+                  download={apkFilename}
+                  onClick={handleDownloadStarted}
+                  className="inline-flex items-center gap-2.5 px-6 py-3.5 rounded-xl text-sm font-bold text-slate-950 bg-gradient-to-r from-cyan-400 to-emerald-400 hover:from-cyan-300 hover:to-emerald-300 shadow-[0_12px_32px_-8px_rgba(6,182,212,0.55)] transition-all cursor-pointer active:scale-[0.98]"
+                >
+                  {downloadStarted ? <Check className="w-4 h-4" /> : <Download className="w-4 h-4" />}
+                  <span>
+                    {downloadStarted
+                      ? 'Downloading APK...'
+                      : piPhoneData.primaryCtaLabel || 'Download Pi Phone APK'}
+                  </span>
+                </a>
+              ) : (
+                <button
+                  onClick={() => scrollToId('download')}
+                  className="inline-flex items-center gap-2.5 px-6 py-3.5 rounded-xl text-sm font-bold text-slate-950 bg-gradient-to-r from-cyan-400 to-emerald-400 hover:from-cyan-300 hover:to-emerald-300 shadow-[0_12px_32px_-8px_rgba(6,182,212,0.55)] transition-all cursor-pointer active:scale-[0.98]"
+                >
+                  <Download className="w-4 h-4" />
+                  <span>{piPhoneData.primaryCtaLabel || 'Download Pi Phone APK'}</span>
+                </button>
+              )}
               <button
                 onClick={() => scrollToId('features')}
                 className={`inline-flex items-center gap-2 px-6 py-3.5 rounded-xl text-sm font-semibold border transition-colors cursor-pointer ${
@@ -1187,15 +1298,19 @@ export const PiPhonePage: React.FC<PiPhonePageProps> = ({
 
                 {/* Download Buttons */}
                 <div className="flex flex-wrap items-center gap-3.5">
-                  {piPhoneData.downloadUrl && (
+                  {directDownloadHref && (
                     <a
-                      href={piPhoneData.downloadUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
+                      href={directDownloadHref}
+                      download={apkFilename}
+                      onClick={handleDownloadStarted}
                       className="inline-flex items-center gap-2.5 px-6 py-4 rounded-xl text-sm font-bold text-slate-950 bg-gradient-to-r from-cyan-400 to-emerald-400 hover:from-cyan-300 hover:to-emerald-300 shadow-[0_12px_32px_-8px_rgba(6,182,212,0.55)] transition-all active:scale-[0.98]"
                     >
-                      <Download className="w-4 h-4" />
-                      <span>{piPhoneData.downloadButtonLabel || 'Download APK (Direct)'}</span>
+                      {downloadStarted ? <Check className="w-4 h-4" /> : <Download className="w-4 h-4" />}
+                      <span>
+                        {downloadStarted
+                          ? 'Downloading APK...'
+                          : piPhoneData.downloadButtonLabel || 'Download APK (Direct)'}
+                      </span>
                     </a>
                   )}
 

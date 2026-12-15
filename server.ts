@@ -8,6 +8,7 @@ import cookieParser from "cookie-parser";
 import cors from "cors";
 import dotenv from "dotenv";
 import fs from "fs";
+import { handleDownloadApk } from "./lib/apkProxy.ts";
 
 dotenv.config();
 
@@ -167,6 +168,8 @@ app.get("/api/audio", async (req, res) => {
     res.status(500).json({ error: "Failed to proxy audio: " + err.message });
   }
 });
+
+app.get("/api/download-apk", handleDownloadApk);
 
 app.post("/api/data", authenticate, (req, res) => {
   const newData = req.body;

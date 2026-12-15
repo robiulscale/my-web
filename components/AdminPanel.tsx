@@ -352,6 +352,10 @@ export const AdminDashboard: React.FC<{
   const [uploadingShots, setUploadingShots] = useState(false);
   const [newShotUrl, setNewShotUrl] = useState('');
   const [newShotCaption, setNewShotCaption] = useState('');
+  const [apkCheckStatus, setApkCheckStatus] = useState<{
+    state: 'idle' | 'checking' | 'ok' | 'error';
+    message: string;
+  }>({ state: 'idle', message: '' });
   const isInitialMount = useRef(true);
 
   // Instant preview in parent state
@@ -1682,13 +1686,74 @@ export const AdminDashboard: React.FC<{
                     />
                   </div>
                   <div>
-                    <label className={labelClass}>Download APK URL</label>
-                    <input
-                      type="text"
-                      value={piPhone.downloadUrl || ''}
-                      onChange={(e) => updatePiPhoneField('downloadUrl', e.target.value)}
-                      className={inputClass}
-                    />
+                    <label className={labelClass}>Download APK URL (Google Drive or Direct Link)</label>
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        value={piPhone.downloadUrl || ''}
+                        onChange={(e) => {
+                          setApkCheckStatus({ state: 'idle', message: '' });
+                          updatePiPhoneField('downloadUrl', e.target.value);
+                        }}
+                        placeholder="https://drive.google.com/file/d/.../view?usp=sharing"
+                        className={inputClass}
+                      />
+                      <button
+                        type="button"
+                        disabled={!piPhone.downloadUrl?.trim() || apkCheckStatus.state === 'checking'}
+                        onClick={async () => {
+                          const url = (piPhone.downloadUrl || '').trim();
+                          if (!url) return;
+                          setApkCheckStatus({ state: 'checking', message: 'Verifying...' });
+                          try {
+                            const res = await fetch(
+                              `/api/download-apk?mode=check&url=${encodeURIComponent(url)}`
+                            );
+                            const json = await res.json();
+                            if (res.ok && json.ok) {
+                              const mb = json.contentLength
+                                ? ` (${(json.contentLength / (1024 * 1024)).toFixed(1)} MB)`
+                                : '';
+                              setApkCheckStatus({
+                                state: 'ok',
+                                message: `Direct APK download ready${mb}`,
+                              });
+                            } else {
+                              setApkCheckStatus({
+                                state: 'error',
+                                message: json.error || 'Could not verify direct download',
+                              });
+                            }
+                          } catch (err: any) {
+                            setApkCheckStatus({
+                              state: 'error',
+                              message: err?.message || 'Verification failed',
+                            });
+                          }
+                        }}
+                        className="px-3 py-2 rounded-lg text-xs font-semibold border border-green-500/40 text-green-500 hover:bg-green-500/10 disabled:opacity-40 whitespace-nowrap cursor-pointer"
+                      >
+                        {apkCheckStatus.state === 'checking' ? 'Testing...' : 'Test Link'}
+                      </button>
+                    </div>
+                    <p className={`text-[11px] mt-1 ${isDarkMode ? 'text-white/45' : 'text-slate-500'}`}>
+                      {(piPhone.downloadUrl || '').includes('drive.google.com')
+                        ? 'Google Drive link detected — pressing Download will stream the APK directly without opening Drive (make sure Drive share is set to "Anyone with the link").'
+                        : 'Supports Google Drive share links, GitHub Releases, Firebase Storage, or direct APK links.'}
+                    </p>
+                    {apkCheckStatus.state !== 'idle' && (
+                      <p
+                        className={`text-[11px] mt-1 font-medium ${
+                          apkCheckStatus.state === 'ok'
+                            ? 'text-green-500'
+                            : apkCheckStatus.state === 'error'
+                            ? 'text-red-500'
+                            : 'text-amber-400'
+                        }`}
+                      >
+                        {apkCheckStatus.message}
+                      </p>
+                    )}
                   </div>
                   <div>
                     <label className={labelClass}>Download Button Label</label>
