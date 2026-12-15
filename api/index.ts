@@ -6,7 +6,7 @@ import dotenv from "dotenv";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
-import { handleDownloadApk } from "../lib/apkProxy.ts";
+import { handleDownloadApk } from "../lib/apkProxy";
 
 dotenv.config();
 
