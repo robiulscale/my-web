@@ -849,29 +849,13 @@ export const PiPhonePage: React.FC<PiPhonePageProps> = ({
 
             {/* Hero CTAs */}
             <div className="flex flex-wrap items-center gap-4 pt-2">
-              {directDownloadHref ? (
-                <a
-                  href={directDownloadHref}
-                  download={apkFilename}
-                  onClick={handleDownloadStarted}
-                  className="inline-flex items-center gap-2.5 px-6 py-3.5 rounded-xl text-sm font-bold text-slate-950 bg-gradient-to-r from-cyan-400 to-emerald-400 hover:from-cyan-300 hover:to-emerald-300 shadow-[0_12px_32px_-8px_rgba(6,182,212,0.55)] transition-all cursor-pointer active:scale-[0.98]"
-                >
-                  {downloadStarted ? <Check className="w-4 h-4" /> : <Download className="w-4 h-4" />}
-                  <span>
-                    {downloadStarted
-                      ? 'Downloading APK...'
-                      : piPhoneData.primaryCtaLabel || 'Download Pi Phone APK'}
-                  </span>
-                </a>
-              ) : (
-                <button
-                  onClick={() => scrollToId('download')}
-                  className="inline-flex items-center gap-2.5 px-6 py-3.5 rounded-xl text-sm font-bold text-slate-950 bg-gradient-to-r from-cyan-400 to-emerald-400 hover:from-cyan-300 hover:to-emerald-300 shadow-[0_12px_32px_-8px_rgba(6,182,212,0.55)] transition-all cursor-pointer active:scale-[0.98]"
-                >
-                  <Download className="w-4 h-4" />
-                  <span>{piPhoneData.primaryCtaLabel || 'Download Pi Phone APK'}</span>
-                </button>
-              )}
+              <button
+                onClick={() => scrollToId('download')}
+                className="inline-flex items-center gap-2.5 px-6 py-3.5 rounded-xl text-sm font-bold text-slate-950 bg-gradient-to-r from-cyan-400 to-emerald-400 hover:from-cyan-300 hover:to-emerald-300 shadow-[0_12px_32px_-8px_rgba(6,182,212,0.55)] transition-all cursor-pointer active:scale-[0.98]"
+              >
+                <Download className="w-4 h-4" />
+                <span>{piPhoneData.primaryCtaLabel || 'Download Pi Phone APK'}</span>
+              </button>
               <button
                 onClick={() => scrollToId('features')}
                 className={`inline-flex items-center gap-2 px-6 py-3.5 rounded-xl text-sm font-semibold border transition-colors cursor-pointer ${
