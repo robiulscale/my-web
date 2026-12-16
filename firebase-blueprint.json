@@ -114,6 +114,31 @@
         }
       },
       "required": ["email", "role", "createdAt"]
+    },
+    "SiteStats": {
+      "title": "SiteStats",
+      "description": "Aggregate public visitor counter for the portfolio and Pi Phone pages.",
+      "type": "object",
+      "properties": {
+        "totalVisits": {
+          "type": "number",
+          "description": "Total cumulative visits across all pages."
+        },
+        "portfolioVisits": {
+          "type": "number",
+          "description": "Cumulative visits to the main portfolio page."
+        },
+        "piPhoneVisits": {
+          "type": "number",
+          "description": "Cumulative visits to the Pi Phone app page."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest recorded visit."
+        }
+      },
+      "required": ["totalVisits", "portfolioVisits", "piPhoneVisits", "updatedAt"]
     }
   },
   "firestore": {
@@ -128,6 +153,10 @@
     "/admins/{userId}": {
       "schema": { "$ref": "#/entities/AdminUser" },
       "description": "Stores authorized administrator UIDs."
+    },
+    "/site_stats/{statId}": {
+      "schema": { "$ref": "#/entities/SiteStats" },
+      "description": "Stores aggregate visitor statistics at /site_stats/visitors."
     }
   }
 }

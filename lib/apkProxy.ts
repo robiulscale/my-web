@@ -61,7 +61,11 @@ function isPrivateOrReservedIp(ip: string): boolean {
 
 export function isAllowedApkHost(hostname: string): boolean {
   const host = hostname.toLowerCase().replace(/\.$/, "");
-  return ALLOWED_APK_HOSTS.has(host);
+  return (
+    ALLOWED_APK_HOSTS.has(host) ||
+    host.endsWith(".googleusercontent.com") ||
+    host.endsWith(".githubusercontent.com")
+  );
 }
 
 async function assertSafeTargetUrl(rawUrl: string): Promise<URL> {
@@ -400,6 +404,14 @@ export async function handleDownloadApk(req: Request, res: Response) {
         contentType: contentType || "application/vnd.android.package-archive",
         contentLength: contentLength ? Number(contentLength) : null,
       });
+    }
+
+    // Vercel serverless functions cap response payloads at 4.5 MB; for larger APKs,
+    // redirect to the already-verified, confirmation-bypassed direct CDN URL.
+    const contentLengthNum = contentLength ? Number(contentLength) : 0;
+    if (process.env.VERCEL && (contentLengthNum === 0 || contentLengthNum > 4 * 1024 * 1024)) {
+      await upstream.body?.cancel().catch(() => {});
+      return res.redirect(302, finalUrl);
     }
 
     res.status(200);

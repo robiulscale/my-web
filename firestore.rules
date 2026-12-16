@@ -32,6 +32,22 @@ service cloud.firestore {
         );
     }
 
+    // --- SITE STATS VALIDATION BLUEPRINT ---
+    function isValidSiteStats(data) {
+      return data.keys().hasAll(['totalVisits', 'portfolioVisits', 'piPhoneVisits', 'updatedAt']) &&
+        data.keys().hasOnly(['totalVisits', 'portfolioVisits', 'piPhoneVisits', 'updatedAt']) &&
+        data.totalVisits is int &&
+        data.totalVisits >= 0 &&
+        data.totalVisits <= 1000000000 &&
+        data.portfolioVisits is int &&
+        data.portfolioVisits >= 0 &&
+        data.portfolioVisits <= 1000000000 &&
+        data.piPhoneVisits is int &&
+        data.piPhoneVisits >= 0 &&
+        data.piPhoneVisits <= 1000000000 &&
+        data.updatedAt is timestamp;
+    }
+
     // --- PI PHONE IMAGE VALIDATION BLUEPRINT ---
     function isValidPiPhoneImage(data) {
       return data.keys().hasAll(['url', 'caption', 'order', 'isPublished', 'createdBy', 'createdAt', 'updatedAt']) &&
@@ -147,6 +163,35 @@ service cloud.firestore {
         incoming().diff(existing()).affectedKeys().hasOnly(['translations', 'constants', 'updatedBy', 'updatedAt']) &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time;
+
+      allow delete: if false;
+    }
+
+    // Aggregate public visitor counter (strictly +1 per visit; admins can adjust)
+    match /site_stats/{statId} {
+      allow get: if isValidId(statId) && statId == 'visitors';
+      allow list: if isAdmin();
+
+      allow create: if isValidId(statId) &&
+        statId == 'visitors' &&
+        isValidSiteStats(incoming()) &&
+        incoming().totalVisits == 1 &&
+        (incoming().portfolioVisits == 1 || incoming().piPhoneVisits == 1) &&
+        (incoming().portfolioVisits + incoming().piPhoneVisits == 1) &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(statId) &&
+        statId == 'visitors' &&
+        isValidSiteStats(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['totalVisits', 'portfolioVisits', 'piPhoneVisits', 'updatedAt']) &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            incoming().totalVisits == existing().totalVisits + 1 && (
+              (incoming().portfolioVisits == existing().portfolioVisits + 1 && incoming().piPhoneVisits == existing().piPhoneVisits) ||
+              (incoming().piPhoneVisits == existing().piPhoneVisits + 1 && incoming().portfolioVisits == existing().portfolioVisits)
+            )
+          )
+        );
 
       allow delete: if false;
     }

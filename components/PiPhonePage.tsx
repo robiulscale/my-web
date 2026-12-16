@@ -40,6 +40,7 @@ import {
   Facebook,
   ZoomIn,
   PlayCircle,
+  Eye,
 } from 'lucide-react';
 
 export interface PiPhoneFeature {
@@ -128,6 +129,8 @@ export interface PiPhoneData {
 interface PiPhonePageProps {
   piPhoneData: PiPhoneData;
   piPhoneImages?: PiPhoneImageItem[];
+  totalVisits?: number;
+  showVisitorCount?: boolean;
   onBackToPortfolio: () => void;
   onOpenGlobalMenu?: () => void;
 }
@@ -379,21 +382,10 @@ export function parseYouTubeVideoUrl(rawUrl?: string): ParsedVideoInfo | null {
   };
 }
 
-const PROXY_SUPPORTED_APK_HOSTS = new Set([
+const GOOGLE_DRIVE_PROXY_HOSTS = new Set([
   'drive.google.com',
   'drive.usercontent.google.com',
   'docs.google.com',
-  'github.com',
-  'objects.githubusercontent.com',
-  'github-releases.githubusercontent.com',
-  'release-assets.githubusercontent.com',
-  'raw.githubusercontent.com',
-  'codeload.github.com',
-  'firebasestorage.googleapis.com',
-  'storage.googleapis.com',
-  'dropbox.com',
-  'www.dropbox.com',
-  'dl.dropboxusercontent.com',
 ]);
 
 export function getApkFilename(title?: string, version?: string): string {
@@ -428,10 +420,26 @@ export function buildDirectApkDownloadHref(
   const apkFilename = getApkFilename(title, version);
   const host = parsed.hostname.toLowerCase();
 
-  if (PROXY_SUPPORTED_APK_HOSTS.has(host)) {
+  // Google Drive links need confirmation bypass + clean Content-Disposition via /api/download-apk
+  if (GOOGLE_DRIVE_PROXY_HOSTS.has(host)) {
     return `/api/download-apk?url=${encodeURIComponent(
       parsed.toString()
     )}&filename=${encodeURIComponent(apkFilename)}`;
+  }
+
+  // Convert GitHub blob preview URLs to direct raw file downloads
+  if (host === 'github.com') {
+    const blobMatch = parsed.pathname.match(/^\/([^/]+)\/([^/]+)\/blob\/(.+)$/);
+    if (blobMatch) {
+      return `https://raw.githubusercontent.com/${blobMatch[1]}/${blobMatch[2]}/${blobMatch[3]}`;
+    }
+    return parsed.toString();
+  }
+
+  // Force direct binary download for Dropbox share links
+  if (host === 'dropbox.com' || host === 'www.dropbox.com') {
+    parsed.searchParams.set('dl', '1');
+    return parsed.toString();
   }
 
   return parsed.toString();
@@ -440,6 +448,8 @@ export function buildDirectApkDownloadHref(
 export const PiPhonePage: React.FC<PiPhonePageProps> = ({
   piPhoneData,
   piPhoneImages = [],
+  totalVisits = 0,
+  showVisitorCount = true,
   onBackToPortfolio,
   onOpenGlobalMenu,
 }) => {
@@ -1623,9 +1633,17 @@ export const PiPhonePage: React.FC<PiPhonePageProps> = ({
             <span>
               © {new Date().getFullYear()} {piPhoneData.footerCopyright || 'Pi Phone by Robiul Islam. All rights reserved.'}
             </span>
-            <span className="font-jetbrains">
-              v{piPhoneData.version || '1.0'} · {piPhoneData.androidSupport || 'Android 7.0+'}
-            </span>
+            <div className="flex items-center gap-4">
+              {showVisitorCount && totalVisits > 0 && (
+                <span className="inline-flex items-center gap-1.5 font-jetbrains">
+                  <Eye className="w-3.5 h-3.5 text-cyan-500" />
+                  <span>{totalVisits.toLocaleString()} Visitors</span>
+                </span>
+              )}
+              <span className="font-jetbrains">
+                v{piPhoneData.version || '1.0'} · {piPhoneData.androidSupport || 'Android 7.0+'}
+              </span>
+            </div>
           </div>
         </div>
       </footer>

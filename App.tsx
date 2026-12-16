@@ -18,6 +18,7 @@ import {
   MessageCircle,
   Settings as SettingsIcon,
   Globe,
+  Eye,
 } from 'lucide-react';
 import {
   IMAGES as DEFAULT_IMAGES,
@@ -43,6 +44,10 @@ import {
   SITE_CONTENT_COLLECTION,
   SITE_CONTENT_DOC_ID,
   PI_PHONE_IMAGES_COLLECTION,
+  SITE_STATS_COLLECTION,
+  SITE_STATS_DOC_ID,
+  recordPageVisit,
+  type VisitorStats,
   OperationType,
   handleFirestoreError,
   collection,
@@ -138,6 +143,11 @@ const App: React.FC = () => {
   const [activeSection, setActiveSection] = useState('home');
   const [language, setLanguage] = useState<'en' | 'bn'>('en');
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
+  const [visitorStats, setVisitorStats] = useState<VisitorStats>({
+    totalVisits: 0,
+    portfolioVisits: 0,
+    piPhoneVisits: 0,
+  });
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const siteDataRef = useRef(siteData);
@@ -198,6 +208,38 @@ const App: React.FC = () => {
 
     return () => unsubscribe();
   }, []);
+
+  // Real-time Firestore listener for live website visitor count
+  useEffect(() => {
+    const statsPath = `${SITE_STATS_COLLECTION}/${SITE_STATS_DOC_ID}`;
+    const statsRef = doc(db, SITE_STATS_COLLECTION, SITE_STATS_DOC_ID);
+
+    const unsubscribe = onSnapshot(
+      statsRef,
+      (snapshot) => {
+        if (snapshot.exists()) {
+          const d = snapshot.data() as any;
+          setVisitorStats({
+            totalVisits: Number(d.totalVisits ?? 0),
+            portfolioVisits: Number(d.portfolioVisits ?? 0),
+            piPhoneVisits: Number(d.piPhoneVisits ?? 0),
+          });
+        }
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.GET, statsPath);
+      }
+    );
+
+    return () => unsubscribe();
+  }, []);
+
+  // Record a unique session visit when viewing Portfolio or Pi Phone
+  useEffect(() => {
+    recordPageVisit(currentPage).catch((err) => {
+      console.warn('Visitor count update skipped:', err);
+    });
+  }, [currentPage]);
 
   // Track Firebase Auth state & auto-seed Firestore on first admin sign-in if empty
   useEffect(() => {
@@ -458,6 +500,7 @@ const App: React.FC = () => {
         <AdminDashboard
           siteData={siteData}
           piPhoneImages={piPhoneImages}
+          visitorStats={visitorStats}
           onSave={handleAdminSave}
           onClose={() => setIsAdminMode(false)}
           isDarkMode={isDarkMode}
@@ -552,6 +595,8 @@ const App: React.FC = () => {
         <PiPhonePage
           piPhoneData={PI_PHONE}
           piPhoneImages={piPhoneImages}
+          totalVisits={visitorStats.totalVisits}
+          showVisitorCount={SETTINGS.showVisitorCount !== false}
           onBackToPortfolio={() => scrollToSection('home')}
           onOpenGlobalMenu={() => setIsMenuOpen(true)}
         />
@@ -1278,6 +1323,18 @@ const App: React.FC = () => {
           <p className="text-slate-600 text-[9px] md:text-[10px] flex items-center gap-1">
             {t.footer.madeWith} <span className="text-red-500 animate-pulse">❤️</span>
           </p>
+          {SETTINGS.showVisitorCount !== false && visitorStats.totalVisits > 0 && (
+            <div
+              className={`mt-1 inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-[10px] font-mono ${
+                isDarkMode
+                  ? 'bg-white/5 border-white/10 text-slate-400'
+                  : 'bg-white border-slate-200 text-slate-500 shadow-xs'
+              }`}
+            >
+              <Eye className="w-3 h-3 primary-text" />
+              <span>{visitorStats.totalVisits.toLocaleString()} Visitors</span>
+            </div>
+          )}
         </div>
       </footer>
 

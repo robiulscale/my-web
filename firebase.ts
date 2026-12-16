@@ -14,11 +14,13 @@ import {
   getDoc,
   getDocFromServer,
   setDoc,
+  updateDoc,
   deleteDoc,
   onSnapshot,
   query,
   where,
   limit,
+  increment,
   serverTimestamp,
 } from 'firebase/firestore';
 import firebaseConfig from './firebase-applet-config.json';
@@ -33,6 +35,14 @@ export const ADMIN_EMAIL = 'mdrobiulislamy75@gmail.com';
 export const SITE_CONTENT_COLLECTION = 'site_content';
 export const SITE_CONTENT_DOC_ID = 'main';
 export const PI_PHONE_IMAGES_COLLECTION = 'pi_phone_images';
+export const SITE_STATS_COLLECTION = 'site_stats';
+export const SITE_STATS_DOC_ID = 'visitors';
+
+export interface VisitorStats {
+  totalVisits: number;
+  portfolioVisits: number;
+  piPhoneVisits: number;
+}
 
 export enum OperationType {
   CREATE = 'create',
@@ -97,16 +107,68 @@ async function testConnection() {
 }
 testConnection();
 
+export async function recordPageVisit(page: 'portfolio' | 'pi-phone'): Promise<void> {
+  if (typeof window === 'undefined') return;
+  const sessionKey = `visited_${page}_v1`;
+  try {
+    if (window.sessionStorage.getItem(sessionKey)) return;
+    window.sessionStorage.setItem(sessionKey, '1');
+  } catch {
+    // ignore sessionStorage restrictions
+  }
+
+  const statsPath = `${SITE_STATS_COLLECTION}/${SITE_STATS_DOC_ID}`;
+  const statsRef = doc(db, SITE_STATS_COLLECTION, SITE_STATS_DOC_ID);
+  const pageField = page === 'pi-phone' ? 'piPhoneVisits' : 'portfolioVisits';
+
+  try {
+    await updateDoc(statsRef, {
+      totalVisits: increment(1),
+      [pageField]: increment(1),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error: any) {
+    if (error?.code === 'not-found') {
+      try {
+        await setDoc(statsRef, {
+          totalVisits: 1,
+          portfolioVisits: page === 'portfolio' ? 1 : 0,
+          piPhoneVisits: page === 'pi-phone' ? 1 : 0,
+          updatedAt: serverTimestamp(),
+        });
+      } catch (createErr: any) {
+        if (createErr?.code === 'already-exists' || createErr?.code === 'permission-denied') {
+          try {
+            await updateDoc(statsRef, {
+              totalVisits: increment(1),
+              [pageField]: increment(1),
+              updatedAt: serverTimestamp(),
+            });
+          } catch (retryErr) {
+            handleFirestoreError(retryErr, OperationType.UPDATE, statsPath);
+          }
+        } else {
+          handleFirestoreError(createErr, OperationType.CREATE, statsPath);
+        }
+      }
+    } else {
+      handleFirestoreError(error, OperationType.UPDATE, statsPath);
+    }
+  }
+}
+
 export {
   collection,
   doc,
   getDoc,
   setDoc,
+  updateDoc,
   deleteDoc,
   onSnapshot,
   query,
   where,
   limit,
+  increment,
   serverTimestamp,
   signInWithPopup,
   signOut,

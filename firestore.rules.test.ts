@@ -14,4 +14,5 @@ export const DIRTY_DOZEN_CASES = [
   { id: 10, name: 'Unauthenticated list query on /site_content or unpublished pi_phone_images', expected: 'PERMISSION_DENIED' },
   { id: 11, name: 'Unauthorized or malformed write/delete on /pi_phone_images/{imageId}', expected: 'PERMISSION_DENIED' },
   { id: 12, name: 'Self-assigned admin creation in /admins/{uid} or cross-user read', expected: 'PERMISSION_DENIED' },
+  { id: 13, name: 'Visitor inflating or resetting /site_stats/visitors counts', expected: 'PERMISSION_DENIED' },
 ] as const;

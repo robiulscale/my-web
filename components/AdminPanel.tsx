@@ -19,6 +19,7 @@ import {
   SITE_CONTENT_COLLECTION,
   SITE_CONTENT_DOC_ID,
   PI_PHONE_IMAGES_COLLECTION,
+  type VisitorStats,
   OperationType,
   handleFirestoreError,
   doc,
@@ -337,12 +338,22 @@ type AdminTab = 'hero' | 'quotes' | 'about' | 'piPhone' | 'gallery' | 'social' |
 export const AdminDashboard: React.FC<{
   siteData: any;
   piPhoneImages?: PiPhoneImageItem[];
+  visitorStats?: VisitorStats;
   onSave: (data: any) => void;
   onClose: () => void;
   isDarkMode: boolean;
   setIsAdminLoggedIn: (val: boolean) => void;
   setIsAdminMode: (val: boolean) => void;
-}> = ({ siteData, piPhoneImages = [], onSave, onClose, isDarkMode, setIsAdminLoggedIn, setIsAdminMode }) => {
+}> = ({
+  siteData,
+  piPhoneImages = [],
+  visitorStats = { totalVisits: 0, portfolioVisits: 0, piPhoneVisits: 0 },
+  onSave,
+  onClose,
+  isDarkMode,
+  setIsAdminLoggedIn,
+  setIsAdminMode,
+}) => {
   const [data, setData] = useState<any>(() => JSON.parse(JSON.stringify(siteData)));
   const [activeTab, setActiveTab] = useState<AdminTab>('hero');
   const [selectedLang, setSelectedLang] = useState<string>('en');
@@ -759,6 +770,40 @@ export const AdminDashboard: React.FC<{
 
       <main className="flex-1 overflow-y-auto p-4 md:p-8">
         <div className="max-w-5xl mx-auto space-y-8">
+          {/* Live Visitor Counter Summary */}
+          <div className="grid grid-cols-3 gap-3">
+            <div
+              className={`p-3.5 rounded-xl border ${
+                isDarkMode ? 'bg-white/5 border-white/10' : 'bg-white border-slate-200'
+              }`}
+            >
+              <span className={labelClass}>Total Visitors</span>
+              <p className={`text-xl font-bold tabular-nums ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
+                {visitorStats.totalVisits.toLocaleString()}
+              </p>
+            </div>
+            <div
+              className={`p-3.5 rounded-xl border ${
+                isDarkMode ? 'bg-white/5 border-white/10' : 'bg-white border-slate-200'
+              }`}
+            >
+              <span className={labelClass}>Portfolio Visits</span>
+              <p className={`text-xl font-bold tabular-nums text-green-500`}>
+                {visitorStats.portfolioVisits.toLocaleString()}
+              </p>
+            </div>
+            <div
+              className={`p-3.5 rounded-xl border ${
+                isDarkMode ? 'bg-white/5 border-white/10' : 'bg-white border-slate-200'
+              }`}
+            >
+              <span className={labelClass}>Pi Phone Visits</span>
+              <p className={`text-xl font-bold tabular-nums text-cyan-500`}>
+                {visitorStats.piPhoneVisits.toLocaleString()}
+              </p>
+            </div>
+          </div>
+
           {/* Language Switcher */}
           {(activeTab === 'hero' || activeTab === 'quotes' || activeTab === 'about' || activeTab === 'social' || activeTab === 'theme' || activeTab === 'gallery') && (
             <div className="flex items-center gap-2">
@@ -1704,13 +1749,31 @@ export const AdminDashboard: React.FC<{
                         onClick={async () => {
                           const url = (piPhone.downloadUrl || '').trim();
                           if (!url) return;
+                          if (
+                            url.includes('github.com') &&
+                            url.includes('/releases') &&
+                            !url.includes('/releases/download/')
+                          ) {
+                            setApkCheckStatus({
+                              state: 'error',
+                              message:
+                                'Use the direct .apk asset URL (.../releases/download/tag/file.apk), not the GitHub Release page link.',
+                            });
+                            return;
+                          }
                           setApkCheckStatus({ state: 'checking', message: 'Verifying...' });
                           try {
                             const res = await fetch(
                               `/api/download-apk?mode=check&url=${encodeURIComponent(url)}`
                             );
-                            const json = await res.json();
-                            if (res.ok && json.ok) {
+                            const rawText = await res.text();
+                            let json: any = null;
+                            try {
+                              json = JSON.parse(rawText);
+                            } catch {
+                              json = null;
+                            }
+                            if (res.ok && json?.ok) {
                               const mb = json.contentLength
                                 ? ` (${(json.contentLength / (1024 * 1024)).toFixed(1)} MB)`
                                 : '';
@@ -1719,9 +1782,13 @@ export const AdminDashboard: React.FC<{
                                 message: `Direct APK download ready${mb}`,
                               });
                             } else {
+                              const isVercelCrash = rawText.includes('FUNCTION_INVOCATION_FAILED');
                               setApkCheckStatus({
                                 state: 'error',
-                                message: json.error || 'Could not verify direct download',
+                                message: isVercelCrash
+                                  ? 'Server API returned 500 (outdated deployment). Push the latest code to GitHub so Vercel updates /api/download-apk.'
+                                  : json?.error ||
+                                    `Server error (${res.status}): ${rawText.slice(0, 120) || 'Could not verify direct download'}`,
                               });
                             }
                           } catch (err: any) {
@@ -1739,7 +1806,7 @@ export const AdminDashboard: React.FC<{
                     <p className={`text-[11px] mt-1 ${isDarkMode ? 'text-white/45' : 'text-slate-500'}`}>
                       {(piPhone.downloadUrl || '').includes('drive.google.com')
                         ? 'Google Drive link detected — pressing Download will stream the APK directly without opening Drive (make sure Drive share is set to "Anyone with the link").'
-                        : 'Supports Google Drive share links, GitHub Releases, Firebase Storage, or direct APK links.'}
+                        : 'Supports Google Drive share links, GitHub Release direct .apk links (.../releases/download/.../app.apk), Firebase Storage, or Dropbox links.'}
                     </p>
                     {apkCheckStatus.state !== 'idle' && (
                       <p
@@ -2458,6 +2525,27 @@ export const AdminDashboard: React.FC<{
                     />
                   </div>
                 </div>
+                <label
+                  className={`inline-flex items-center gap-2.5 text-xs font-medium px-3.5 py-2.5 rounded-xl border cursor-pointer ${
+                    isDarkMode ? 'bg-white/5 border-white/10 text-white/80' : 'bg-white border-slate-200 text-slate-700'
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={settingsData.showVisitorCount !== false}
+                    onChange={(e) =>
+                      setData((prev: any) => ({
+                        ...prev,
+                        constants: {
+                          ...prev.constants,
+                          SETTINGS: { ...settingsData, showVisitorCount: e.target.checked },
+                        },
+                      }))
+                    }
+                    className="accent-green-500"
+                  />
+                  <span>Show Visitor Counter in Website Footer</span>
+                </label>
               </section>
 
               <section className="space-y-4">
