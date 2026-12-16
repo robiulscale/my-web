@@ -132,7 +132,10 @@ const App: React.FC = () => {
     return params.get('admin') === '1' || window.location.hash.toLowerCase() === '#admin';
   });
   const [isAdminLoggedIn, setIsAdminLoggedIn] = useState(false);
-  const [adminTriggerCount, setAdminTriggerCount] = useState(0);
+  const adminTapRef = useRef<{ count: number; timer: ReturnType<typeof setTimeout> | null }>({
+    count: 0,
+    timer: null,
+  });
 
   const [isDarkMode, setIsDarkMode] = useState(false);
   const [activeColor, setActiveColor] = useState(DEFAULT_THEME_COLORS[1].color);
@@ -468,14 +471,19 @@ const App: React.FC = () => {
   }, []);
 
   const triggerAdmin = () => {
-    setAdminTriggerCount((prev) => {
-      const next = prev + 1;
-      if (next >= 5) {
-        setIsAdminMode(true);
-        return 0;
-      }
-      return next;
-    });
+    const tap = adminTapRef.current;
+    if (tap.timer) clearTimeout(tap.timer);
+    tap.count += 1;
+    if (tap.count >= 5) {
+      tap.count = 0;
+      tap.timer = null;
+      setIsAdminMode(true);
+      return;
+    }
+    tap.timer = setTimeout(() => {
+      tap.count = 0;
+      tap.timer = null;
+    }, 2500);
   };
 
   const navItems = [
@@ -773,7 +781,10 @@ const App: React.FC = () => {
           {/* Brand Logo (Clean Robiul.) */}
           <div
             className="flex items-center cursor-pointer group select-none"
-            onClick={() => scrollToSection('home')}
+            onClick={() => {
+              scrollToSection('home');
+              triggerAdmin();
+            }}
           >
             <span
               className={`text-xl md:text-2xl font-bold font-playfair tracking-tight transition-transform duration-300 group-hover:scale-105 ${
